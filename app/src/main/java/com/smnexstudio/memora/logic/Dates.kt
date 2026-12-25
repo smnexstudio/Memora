@@ -129,10 +129,10 @@ const val MILESTONE_OFFSET = 14
 /** What the event is called: "Birthday", "Anniversary" or the custom event name. */
 fun eventLabel(e: MemoraEvent): String = if (e.type == EventType.OTHER) e.title?.ifBlank { null } ?: "Event" else e.type.label
 
-/** "Ravi's birthday", "Deepa's Housewarming". */
+/** "Ravi’s birthday", "Deepa’s Housewarming". */
 fun possessiveTitle(e: MemoraEvent): String {
     val label = if (e.type == EventType.OTHER) e.title?.ifBlank { null } ?: "event" else e.type.label.lowercase()
-    return "${e.name}'s $label"
+    return "${e.name}’s $label"
 }
 
 private val PLACEHOLDERS = Regex("""\{(name|first|age|years|ordinal)\}""", RegexOption.IGNORE_CASE)

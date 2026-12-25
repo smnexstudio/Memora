@@ -30,6 +30,8 @@ object BackupCrypto {
         JSONObject(text.removePrefix("\uFEFF")).optInt("encrypted") == 1
     } catch (_: Exception) {
         false
+    } catch (_: StackOverflowError) { // brackets nested far too deep
+        false
     }
 
     fun encrypt(plain: String, password: String): String {

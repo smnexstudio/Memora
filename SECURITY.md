@@ -14,7 +14,7 @@ Memora keeps everything on the phone, in the app's private storage. There is no 
 
 - **Updates.** The in-app updater downloads only from this repository's GitHub releases over HTTPS. It checks the file's SHA-256, and installs it only if it is the same app, a newer version, and signed by the same key as the Memora already installed. Release APKs are signed with a key kept out of the repository; the debug key in the repository can't sign a release build.
 - **Backups.** A password-protected backup is AES-256-GCM encrypted, with the key derived by PBKDF2-SHA256 (210,000 iterations). The header is authenticated too. A backup saved without a password is plain JSON that anyone with the file can read.
-- **Links from other apps.** Screens can be opened only by Memora's own notifications and widget, which carry a random per-install token. Links without it are dropped.
+- **Links from other apps.** Screens can be opened only by Memora's own notifications and widget, which carry a random per-install token. Links without it are dropped, and so is anything else another app adds when it opens Memora.
 
 What it doesn't protect against:
 

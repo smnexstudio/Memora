@@ -18,9 +18,9 @@
 ## Screenshots
 
 <p align="center">
-  <img src="docs/images/screenshot-home.png" width="240" alt="Memora home screen with today's birthday card, the week strip and upcoming events">
+  <img src="docs/images/screenshot-home.png" width="240" alt="Memora home screen with today's wish at the top, the week strip and Kabu's next stops">
   <img src="docs/images/screenshot-postcard.png" width="240" alt="Sending a birthday postcard on WhatsApp, with card designs and a preview">
-  <img src="docs/images/screenshot-person-dark.png" width="240" alt="A person's page in the dark theme, with their birthday stamp, details and notes">
+  <img src="docs/images/screenshot-person-dark.png" width="240" alt="A person's page in dark mode, with Kabu, their details and notes">
 </p>
 
 Memora is a **free, open-source birthday reminder and anniversary reminder app for Android**. Add the people who matter, and Memora gives you an early reminder, a reminder on the day, and a ready-made wish you can send in two taps. It works **offline**, keeps **all your data on your phone**, and has **no ads, no account and no tracking**.
@@ -37,7 +37,7 @@ Open it on your phone and allow installing from your browser or file manager.
 
 Needs **Android 13 or later**.
 
-After that, Memora keeps itself up to date: it checks GitHub for a new release once a week (or when you tap **Settings → About Memora → Check for updates**), shows what's new, and installs it after Android asks you to confirm. Before installing, it checks the download matches the release's SHA-256 checksum and is signed with the same key as the Memora you have.
+After that, Memora keeps itself up to date: it checks GitHub for a new release once a week (or when you tap **Settings → Updates and about → Check for updates**), shows what's new, and installs it after Android asks you to confirm. Before installing, it checks the download matches the release's SHA-256 checksum and is signed with the same key as the Memora you have.
 
 See what changed in each version in the [changelog](CHANGELOG.md). Each release lists a SHA-256 checksum, so you can check the file you downloaded is the one that was published, and a software bill of materials (`Memora-x.y.z.cdx.json`) listing every library inside the app.
 
@@ -59,6 +59,7 @@ See what changed in each version in the [changelog](CHANGELOG.md). Each release 
 - **Digital postcards** designed for the occasion: Party, Blush, Ribbons, Confetti and Marigold for birthdays; Love letter, Golden rings, Wildflower and Rangoli for anniversaries; Plain, Classic and In memory for graduations, remembrance days and other occasions; plus Big number and Airmail. Each is shaped for a WhatsApp chat, a two-sided postcard or a **WhatsApp Status**, and the heading on the card is yours to change.
 - Or send plain text. Memora remembers how each person likes to be wished.
 - Memora opens WhatsApp, Messages or your email app with everything filled in; you tap send.
+- After you open the other app, an **Off it goes** screen marks the wish sent. If you didn't send it, **I didn't send it** puts it back as it was.
 
 ### Festivals and the Hindu lunar calendar
 
@@ -77,13 +78,15 @@ See what changed in each version in the [changelog](CHANGELOG.md). Each release 
 - **Everything stays on your phone.** No sign-up, no cloud, no ads, no analytics.
 - Memora only goes online to download festival dates and to check GitHub for app updates.
 - **Names stay off the lock screen**: reminders and alarms say only "You have a reminder" until you unlock (you can turn this off).
-- **App lock** with a strong fingerprint or face unlock, your phone's screen lock or a Memora PIN. While it's on, Memora is hidden from screenshots and Recents, and names stay off the widget. You can also hide Memora from screenshots without the lock.
+- **App lock** with a strong fingerprint or face unlock, or your phone's screen lock. While it's on, Memora is hidden from screenshots and Recents, and the widget hides names unless you choose otherwise. You can also hide Memora from screenshots without the lock.
 - **Encrypted backups**: save a backup file to Drive or your phone, protected with a password (AES-256). Saving one without a password is a separate choice, and Home reminds you when your last backup is getting old.
-- **Erase everything** in one tap, and delete any cards you saved to the gallery.
+- **Erase everything** from Settings → Backup and restore, and delete any cards you saved to the gallery from Settings → Cards and wishes.
 
-### Two looks
+### Look and feel
 
-**Postcard**: paper cards, postage stamps and handwritten wishes. **Departures**: the year ahead as a station board, with split-flap dates, condensed capitals and mono times. Both come in light and dark, and the reminder time is set on a clock face drawn to match.
+One look in light and dark, with soft sky-blue panels, rounded cards, pill buttons and red accents. **Kabu**, a carrier pigeon with a red postal cap and a satchel, is Memora's mascot and appears in different poses across the app, the alarm, notifications and widgets. An "Other" event may be a remembrance, so there Kabu stays calm and the words neutral. Home shows today's wish first, then the week strip and "Kabu's next stops".
+
+The interface uses Baloo 2 for headings, Mukta for text and Caveat for the words of a wish. Settings is a short list with pages inside. The reminder time is set on a clock face drawn to match, and choices and rows stack at large text sizes.
 
 ## Privacy
 
@@ -106,7 +109,7 @@ Yes. Reminders, wishes, lunar dates and the widget all work offline. Only festiv
 Some phones (Xiaomi, Oppo, Vivo, Realme, Samsung) pause dormant apps to save battery. If Memora's Settings shows "Reminders may arrive late", tap it and fix what's marked, usually by setting battery use to "Unrestricted". Because Memora doesn't run continuous background tasks, "Unrestricted" will not drain your battery. The same screen shows when the next reminder is due and when reminders last went out, and can share a diagnostics log (what the app did, never names or dates) if something still seems wrong.
 
 **How do I move Memora to a new phone?**
-Settings → Back up, save the file to Google Drive, then Restore on the new phone. Backups from Memora 1.x restore too.
+Settings → Backup and restore → Back up now, save the file to Google Drive, then Restore on the new phone. Backups from Memora 1.x restore too.
 
 **Is it on the Play Store?**
 Not yet. Download it from [GitHub Releases](https://github.com/smnexstudio/Memora/releases/latest).

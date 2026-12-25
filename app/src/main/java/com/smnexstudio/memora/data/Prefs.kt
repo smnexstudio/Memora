@@ -101,6 +101,8 @@ object Prefs {
     // Cards
     /** How cards are signed, e.g. "SM"; blank for no sign-off. */
     val signature = text("signature", maxLength = 40, restore = true)
+    /** Whether the first-launch ask for a card signature has been shown and answered. */
+    val signatureAsked = bool("signatureAsked", false, deviceOnly = true)
     val templateTone = choice("templateTone", "formal", listOf("formal", "fun", "family"), restore = true)
     val cardShape = text("cardShape", "square")
     val saveCards = bool("saveCards", false)
@@ -111,7 +113,6 @@ object Prefs {
 
     // Appearance
     val themeMode = choice("themeMode", "system", listOf("system", "light", "dark"), restore = true)
-    val themeStyle = choice("themeStyle", "postcard", listOf("postcard", "board"), restore = true)
 
     // Widget
     val widgetLocked = enum("widgetLocked", LockedWidget.COUNT, LockedWidget.entries, { it.id })
@@ -126,15 +127,17 @@ object Prefs {
     val blockScreenshots = bool("blockScreenshots", false, restore = true)
     // These stay on this phone.
     val appLock = bool("appLock", false, deviceOnly = true)
-    val appPinHash = text("appPinHash", deviceOnly = true)
-    val appPinSalt = text("appPinSalt", deviceOnly = true)
-    val pinFails = Setting("pinFails", 0, { it.toIntOrNull() }, deviceOnly = true)
-    val pinLockUntil = Setting("pinLockUntil", 0L, { it.toLongOrNull() }, deviceOnly = true)
     val linkToken = text("linkToken", deviceOnly = true)
 
     // Reminder bookkeeping: on this phone only.
     /** Up to when people reminders have been sent, in epoch milliseconds. */
     val remindersHandledAt = instant("remindersHandledAt", deviceOnly = true)
+    /** When a summary was last sent or Memora last opened, whichever is later. */
+    val lastSummaryAt = instant("lastSummaryAt", deviceOnly = true)
+    /** Up to when festival reminders have been sent. */
+    val festivalsHandledAt = instant("festivalsHandledAt", deviceOnly = true)
+    /** "Remind in 2 hours" still to come, as "eventId:epochMillis,…": Android forgets alarms on a restart. */
+    val snoozes = text("snoozes", deviceOnly = true)
     /** Set once the per-reminder alarms of Memora 1.0 have been cleared. */
     val rollingAlarms = bool("rollingAlarms", false, deviceOnly = true)
 
@@ -150,10 +153,10 @@ object Prefs {
     private val all: List<Setting<*>> = listOf(
         reminderHour, reminderMinute, defaultOffsets, alertStyle, weeklyDigest,
         festivals, calendars, festivalEarly, festivalCalendars, festivalAttemptAt, festivalFetchedAt,
-        signature, templateTone, cardShape, saveCards, themeMode, themeStyle,
+        signature, signatureAsked, templateTone, cardShape, saveCards, themeMode,
         widgetLocked, widgetAges, widgetFestivals, widgetRows,
-        hideOnLockScreen, blockScreenshots, appLock, appPinHash, appPinSalt, pinFails, pinLockUntil, linkToken,
-        remindersHandledAt, rollingAlarms,
+        hideOnLockScreen, blockScreenshots, appLock, linkToken,
+        remindersHandledAt, festivalsHandledAt, lastSummaryAt, snoozes, rollingAlarms,
         lastBackupAt, updateAuto, updateLatest, updateSkip, updateCheckedAt, updateInstalling, updateJustInstalled,
     )
 

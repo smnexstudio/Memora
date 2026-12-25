@@ -1,35 +1,28 @@
 package com.smnexstudio.memora.ui.screens
 
-import androidx.core.app.NotificationManagerCompat
-import com.smnexstudio.memora.data.Diagnostics
-import com.smnexstudio.memora.platform.Send
-import com.smnexstudio.memora.ui.Route
-import com.smnexstudio.memora.ui.festivalVersion
-import com.smnexstudio.memora.data.Prefs
-import com.smnexstudio.memora.ui.LinkText
-import com.smnexstudio.memora.reminders.AlertStyle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import android.provider.Settings
-import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
+import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -37,78 +30,73 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import com.smnexstudio.memora.data.AppPin
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
-import com.smnexstudio.memora.data.BackupCrypto
-import com.smnexstudio.memora.ui.SetPinDialog
-import com.smnexstudio.memora.ui.VerifyPinDialog
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.smnexstudio.memora.MainActivity
-import com.smnexstudio.memora.data.OFFSET_OPTIONS
+import com.smnexstudio.memora.data.EventType
+import com.smnexstudio.memora.data.BackupCrypto
+import com.smnexstudio.memora.data.Diagnostics
+import com.smnexstudio.memora.data.Prefs
 import com.smnexstudio.memora.data.Repo
 import com.smnexstudio.memora.logic.GoogleHolidays
 import com.smnexstudio.memora.logic.MONTHS
 import com.smnexstudio.memora.logic.availableFestivals
 import com.smnexstudio.memora.logic.calendarsLabel
 import com.smnexstudio.memora.platform.CheckResult
+import com.smnexstudio.memora.platform.Send
 import com.smnexstudio.memora.platform.Updates
 import com.smnexstudio.memora.reminders.Reminders
-import com.smnexstudio.memora.ui.CardRow
 import com.smnexstudio.memora.ui.Chevron
-import com.smnexstudio.memora.ui.DashedDivider
-import com.smnexstudio.memora.ui.Handwriting
+import com.smnexstudio.memora.ui.ChoiceRow
+import com.smnexstudio.memora.ui.Divider
 import com.smnexstudio.memora.ui.Ic
+import com.smnexstudio.memora.ui.KabuPose
+import com.smnexstudio.memora.ui.KabuSays
 import com.smnexstudio.memora.ui.LineIcon
-import com.smnexstudio.memora.ui.Look
 import com.smnexstudio.memora.ui.NavSpacer
 import com.smnexstudio.memora.ui.PaperCard
-import com.smnexstudio.memora.ui.PostButton
-import com.smnexstudio.memora.ui.RubberStamp
+import com.smnexstudio.memora.ui.Round
+import com.smnexstudio.memora.ui.Route
+import com.smnexstudio.memora.ui.ScreenHeader
 import com.smnexstudio.memora.ui.Stamp
-import com.smnexstudio.memora.ui.SectionTitle
-import com.smnexstudio.memora.ui.Skin
-import com.smnexstudio.memora.ui.SwitchRow
 import com.smnexstudio.memora.ui.TabTitle
 import com.smnexstudio.memora.ui.TimeSheet
-import com.smnexstudio.memora.ui.UnderlineField
-import com.smnexstudio.memora.ui.ToggleChip
-import com.smnexstudio.memora.ui.WeightedChip
 import com.smnexstudio.memora.ui.clock
-import com.smnexstudio.memora.ui.dashedBorder
+import com.smnexstudio.memora.ui.festivalVersion
+import com.smnexstudio.memora.ui.panel
 import com.smnexstudio.memora.ui.theme
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.concurrent.thread
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
-fun SettingsScreen(activity: MainActivity, themeMode: String, themeStyle: String, navigate: (Route) -> Unit) {
+fun SettingsScreen(activity: MainActivity, themeMode: String, navigate: (Route) -> Unit) {
     val c = theme.c
     val context = LocalContext.current
     val app = context.applicationContext
@@ -130,7 +118,6 @@ fun SettingsScreen(activity: MainActivity, themeMode: String, themeStyle: String
     var confirmRestore by remember { mutableStateOf(false) }
     var confirmErase by remember { mutableStateOf(false) }
     var signature by remember { mutableStateOf(Prefs.signature.get()) }
-    var pinDialog by remember { mutableStateOf<PinStep?>(null) }
     var pickTime by remember { mutableStateOf(false) }
     val (checks, _) = rememberChecks()
     val appVersion = remember { Updates.installedVersion(context) }
@@ -139,6 +126,8 @@ fun SettingsScreen(activity: MainActivity, themeMode: String, themeStyle: String
     val justUpdated = remember(settings) { Updates.justInstalled(context) }
     val autoUpdate = Prefs.updateAuto.from(settings)
     var checking by remember { mutableStateOf(false) }
+    var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    val listScroll = rememberScrollState()
 
     val scope = rememberCoroutineScope()
     var askBackupPassword by remember { mutableStateOf(false) }
@@ -179,9 +168,8 @@ fun SettingsScreen(activity: MainActivity, themeMode: String, themeStyle: String
                 Diagnostics.clear(app)
             }
             NotificationManagerCompat.from(app).cancelAll()
-            activity.finishTurnOff()
+            activity.lockChanged()
             activity.setTheme(Prefs.themeMode.get())
-            activity.setStyle(Prefs.themeStyle.get())
             signature = ""
             busy = false
             Toast.makeText(context, "Everything in Memora has been erased.", Toast.LENGTH_LONG).show()
@@ -191,7 +179,6 @@ fun SettingsScreen(activity: MainActivity, themeMode: String, themeStyle: String
     fun restore(text: String) {
         val n = Repo.importJson(text)
         activity.setTheme(Prefs.themeMode.get())
-        activity.setStyle(Prefs.themeStyle.get())
         thread { GoogleHolidays.ensure(force = true); Reminders.syncAll(app) }
         Toast.makeText(context, "$n event${if (n == 1) "" else "s"} restored and reminders set up again.", Toast.LENGTH_LONG).show()
     }
@@ -213,249 +200,6 @@ fun SettingsScreen(activity: MainActivity, themeMode: String, themeStyle: String
         pickTime = false
         Prefs.reminderHour.set(h); Prefs.reminderMinute.set(m)
         thread { Reminders.syncAll(app) }
-    }
-
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        TabTitle("Settings", Modifier.statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp))
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            update?.let { u ->
-                Row(
-                    Modifier.fillMaxWidth().background(c.festivalBg).dashedBorder(c.festival, 2.dp).clickable(role = Role.Button) { navigate(Route.Update) }.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Stamp(u.version.substringBeforeLast('.'), c.festival, filled = true, width = 40.dp, height = 48.dp, fontSize = 12)
-                    Column(Modifier.weight(1f)) {
-                        Text("Memora ${u.version} is ready", fontWeight = FontWeight.Bold, color = c.festivalInk)
-                        Text("See what’s new. ${megabytes(u.apkSize)}", fontSize = 13.sp, color = c.festivalInk)
-                    }
-                    Chevron()
-                }
-            }
-
-            if (checks.failing > 0) Row(
-                Modifier.fillMaxWidth().background(c.paper).dashedBorder(c.stamp, 2.dp).clickable(role = Role.Button) { navigate(Route.Checks) }.padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(Modifier.size(40.dp).clip(CircleShape).background(c.stamp), contentAlignment = Alignment.Center) { LineIcon(Ic.ALERT, c.onStamp, size = 20) }
-                Column(Modifier.weight(1f)) {
-                    Text("Reminders may arrive late", fontWeight = FontWeight.Bold, color = c.stampDeep)
-                    Text(
-                        if (checks.failing == 1) "One of three checks needs fixing" else "${checks.failing} of three checks need fixing",
-                        fontSize = 13.sp, color = c.muted,
-                    )
-                }
-                Chevron()
-            }
-
-            Section("Reminders") {
-                CardRow("Reminder time", "For on-the-day and early reminders", onClick = { pickTime = true }) { Handwriting(clock(hour, minute).lowercase(), size = 26, bold = true, color = c.stamp) }
-                DashedDivider()
-                Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("How to remind", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.ink)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AlertStyle.entries.forEach { s ->
-                            WeightedChip(s.label, alertStyle == s, { Prefs.alertStyle.set(s) })
-                        }
-                    }
-                    Text(alertStyle.hint + if (alertStyle.rings) " Festivals and the weekly digest stay as notifications." else "", fontSize = 13.sp, color = c.muted)
-                    if (alertStyle.rings && !fullScreenOk) LinkText(
-                        "Allow alarms to fill the screen",
-                        {
-                            context.startActivity(
-                                Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${context.packageName}")),
-                            )
-                        },
-                        color = c.stamp,
-                    )
-                }
-                DashedDivider()
-                Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Early reminders for new events", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.ink)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OFFSET_OPTIONS.forEach { (days, label) ->
-                            val on = days in offsets
-                            ToggleChip(label, on, {
-                                val next = when {
-                                    on && offsets.size > 1 -> offsets - days
-                                    !on && offsets.size < 2 -> (offsets + days).sortedDescending()
-                                    else -> offsets
-                                }
-                                Prefs.defaultOffsets.set(next)
-                            }, enabled = on || offsets.size < 2)
-                        }
-                    }
-                    Text("Pick 1–2. Milestone birthdays and anniversaries also get one 2 weeks before.", fontSize = 13.sp, color = c.muted)
-                }
-                DashedDivider()
-                SwitchRow("Weekly digest", "A Sunday note about the week ahead", digest, {
-                    Prefs.weeklyDigest.set(it)
-                    thread { Reminders.syncAll(app) }
-                })
-                DashedDivider()
-                CardRow(
-                    "Festivals", "$calendars, ${if (festivalCount == 0) "none switched on" else "$festivalCount switched on"}",
-                    onClick = { navigate(Route.Festivals) },
-                ) { Chevron() }
-            }
-
-            Section("Appearance", padded = true) {
-                Text("Theme", fontWeight = FontWeight.SemiBold, color = c.ink)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Skin.entries.forEach { skin ->
-                        WeightedChip(skin.label, themeStyle == skin.id, { activity.setStyle(skin.id) })
-                    }
-                }
-                Text("Mode", Modifier.padding(top = 6.dp), fontWeight = FontWeight.SemiBold, color = c.ink)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("system" to "System", "light" to "Light", "dark" to "Dark").forEach { (mode, label) ->
-                        WeightedChip(label, themeMode == mode, { activity.setTheme(mode) })
-                    }
-                }
-            }
-
-            Section("Home-screen widget", padded = true) {
-                CardRow("Widget", widgetSummary(lock), onClick = { navigate(Route.Widget) }) { Chevron() }
-            }
-
-            Section("Privacy") {
-                SwitchRow(
-                    "Hide names on the lock screen",
-                    if (lock) "Always, while app lock is on" else "Reminders say “You have a reminder” until you unlock",
-                    lock || Prefs.hideOnLockScreen.from(settings), { Prefs.hideOnLockScreen.set(it) }, enabled = !lock,
-                )
-                DashedDivider()
-                SwitchRow(
-                    "Hide from screenshots",
-                    if (lock) "Always, while app lock is on" else "Also keeps Memora's screen out of Recents and screen recordings",
-                    lock || Prefs.blockScreenshots.from(settings), { Prefs.blockScreenshots.set(it); activity.applyPrivacy() }, enabled = !lock,
-                )
-                DashedDivider()
-                SwitchRow("App lock", "Fingerprint, phone screen lock or your Memora PIN", lock, { on ->
-                    when {
-                        on -> pinDialog = PinStep.SET_FOR_LOCK
-                        activity.canUseLock() -> activity.turnOffLock {}
-                        AppPin.isSet() -> pinDialog = PinStep.VERIFY_FOR_OFF
-                        else -> activity.finishTurnOff()
-                    }
-                })
-                if (lock) {
-                    DashedDivider()
-                    CardRow(
-                        "Memora PIN",
-                        if (AppPin.isSet()) "Opens the app even without a fingerprint or screen lock" else "Not set. Add one so you can always get in.",
-                        onClick = { pinDialog = if (AppPin.isSet()) PinStep.VERIFY_FOR_CHANGE else PinStep.SET_NEW },
-                    ) { Text(if (AppPin.isSet()) "Change" else "Set", fontWeight = FontWeight.Bold, color = c.stamp) }
-                }
-                DashedDivider()
-                Handwriting("Everything stays on this phone. Memora only goes online to fetch festival dates and check for updates.", Modifier.padding(vertical = 14.dp), size = 21)
-            }
-
-            Section("Cards", padded = true) {
-                UnderlineField("Sign cards as", signature, { signature = it.take(40); Prefs.signature.set(signature.trim()) }, placeholder = "Your name or initials, e.g. SM")
-                Text("Shown as “— ${signature.trim().ifBlank { "SM" }}” at the end of postcard wishes.", fontSize = 13.sp, color = c.muted)
-                LinkText("Delete cards saved to the gallery", {
-                    scope.launch {
-                        val n = withContext(Dispatchers.IO) { Send.deleteSavedCards(app) }
-                        Toast.makeText(context, if (n == 0) "No saved cards to delete" else "Deleted $n saved card${if (n == 1) "" else "s"}", Toast.LENGTH_SHORT).show()
-                    }
-                })
-            }
-
-            Section("Your people", padded = true) {
-                CardRow("Import from contacts", "Birthdays and anniversaries saved on your phone", onClick = { navigate(Route.Import) }) { Chevron() }
-            }
-
-            Section("Backup and restore", padded = true) {
-                Text(
-                    lastBackup?.let {
-                        val d: LocalDate = Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate()
-                        "Last backup ${d.dayOfMonth} ${MONTHS[d.monthValue - 1]} ${d.year}, $eventCount event${if (eventCount == 1) "" else "s"} now"
-                    } ?: "No backup yet. $eventCount event${if (eventCount == 1) "" else "s"} on this phone.",
-                    fontSize = 13.sp, color = c.muted,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PostButton(if (busy) "Working…" else "Back up now", { askBackupPassword = true }, Modifier.weight(1f), enabled = !busy)
-                    PostButton("Restore", { confirmRestore = true }, Modifier.weight(1f), look = Look.OUTLINE)
-                }
-                Text("Save it to Drive or Downloads. Backups from Memora 1.x restore too.", fontSize = 13.sp, color = c.muted)
-                LinkText("Erase everything", { confirmErase = true }, color = c.stamp)
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionTitle("About Memora", Modifier.padding(horizontal = 4.dp))
-                PaperCard(padding = PaddingValues(horizontal = 16.dp), gap = 0.dp) {
-                    CardRow("Version", "Birthday & anniversary reminders") { Handwriting(appVersion, size = 26, bold = true, color = c.stamp) }
-                    DashedDivider()
-                    justUpdated?.let { v ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            LineIcon(Ic.CHECK, c.ok, size = 20)
-                            Text("Updated to $v. Everything came along.", Modifier.weight(1f), fontSize = 14.sp, color = c.ink)
-                            RubberStamp("Delivered", c.ok, tilt = 5f, fontSize = 11)
-                        }
-                        DashedDivider()
-                    }
-                    Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Updates", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.ink)
-                                Text(
-                                    when {
-                                        checking -> "Asking GitHub…"
-                                        updateChecked == null -> "Not checked yet"
-                                        else -> "Last checked ${checkedLabel(updateChecked)}"
-                                    },
-                                    fontSize = 13.sp, color = c.muted,
-                                )
-                            }
-                            when {
-                                update != null -> RubberStamp("${update.version} ready", c.festival, tilt = -5f)
-                                updateChecked != null && !checking -> RubberStamp("Up to date", c.ok, tilt = 4f)
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (update != null) PostButton("See what’s new", { navigate(Route.Update) }, Modifier.weight(1f), height = 46.dp)
-                            PostButton(
-                                if (checking) "Checking…" else if (update != null) "Check again" else "Check for updates",
-                                {
-                                    checking = true
-                                    scope.launch {
-                                        val result = withContext(Dispatchers.IO) { Updates.check(app) }
-                                        checking = false
-                                        when (result) {
-                                            CheckResult.FAILED -> Toast.makeText(context, "Couldn’t reach GitHub. Check the connection and try again.", Toast.LENGTH_LONG).show()
-                                            CheckResult.LATEST -> Toast.makeText(context, "You have the latest version", Toast.LENGTH_SHORT).show()
-                                            CheckResult.NEWER -> if (Updates.available(app) != null) navigate(Route.Update)
-                                        }
-                                    }
-                                },
-                                Modifier.weight(1f), look = Look.OUTLINE, height = 46.dp, enabled = !checking, icon = Ic.REFRESH,
-                            )
-                        }
-                    }
-                    DashedDivider()
-                    SwitchRow("Check automatically", "Once a week, when you open Memora", autoUpdate, { Updates.setAutoCheck(it) })
-                }
-                Handwriting("Memora asks GitHub if there’s a newer release. Nothing about you or your people is sent.", Modifier.padding(horizontal = 4.dp), size = 21)
-            }
-        }
-        NavSpacer()
-    }
-
-    when (pinDialog) {
-        PinStep.SET_FOR_LOCK -> SetPinDialog("Set a Memora PIN", onDismiss = { pinDialog = null }) { pin ->
-            pinDialog = null
-            activity.turnOnLock(pin) { ok -> if (ok) Toast.makeText(context, "App lock is on", Toast.LENGTH_SHORT).show() }
-        }
-        PinStep.SET_NEW -> SetPinDialog("New Memora PIN", onDismiss = { pinDialog = null }) { pin ->
-            pinDialog = null
-            activity.changePin(pin) { Toast.makeText(context, "PIN saved", Toast.LENGTH_SHORT).show() }
-        }
-        PinStep.VERIFY_FOR_CHANGE -> VerifyPinDialog("Current PIN", onDismiss = { pinDialog = null }) { pinDialog = PinStep.SET_NEW }
-        PinStep.VERIFY_FOR_OFF -> VerifyPinDialog("Enter your PIN to turn off the lock", onDismiss = { pinDialog = null }) {
-            pinDialog = null
-            activity.finishTurnOff()
-        }
-        null -> Unit
     }
 
     if (askBackupPassword) PasswordDialog(
@@ -500,7 +244,8 @@ fun SettingsScreen(activity: MainActivity, themeMode: String, themeStyle: String
         title = { Text("Erase everything?", color = c.ink) },
         text = {
             Text(
-                "Every person, note, card history and setting in Memora on this phone, and the PIN, will be deleted. This can’t be undone. Back up first if you might want them again.",
+                "Every person, note, card history and setting in Memora on this phone will be deleted. " +
+                    "This can’t be undone. Back up first if you might want them again.",
                 color = c.muted,
             )
         },
@@ -522,13 +267,213 @@ fun SettingsScreen(activity: MainActivity, themeMode: String, themeStyle: String
         },
         dismissButton = { TextButton({ confirmRestore = false }) { Text("Cancel", color = c.muted) } },
     )
-}
 
-@Composable
-private fun Section(title: String, padded: Boolean = false, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle(title, Modifier.padding(horizontal = 4.dp))
-        PaperCard(padding = if (padded) PaddingValues(16.dp) else PaddingValues(horizontal = 16.dp), gap = if (padded) 10.dp else 0.dp) { content() }
+    BackHandler(enabled = page != null) { page = null }
+
+    val current = page
+    if (current == null) {
+        val violet = theme.type(EventType.ANNIVERSARY)
+        val violetSoft = theme.soft(EventType.ANNIVERSARY)
+        Column(Modifier.fillMaxSize().verticalScroll(listScroll)) {
+            TabTitle("Settings", Modifier.statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp))
+            Column(
+                Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                KabuSays("Your people stay on this phone. I never share them.", KabuPose.HELLO, height = 92.dp)
+                update?.let { u ->
+                    Row(
+                        Modifier.fillMaxWidth().panel(c.festivalBg, c.festival).clickable(role = Role.Button) { navigate(Route.Update) }.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Stamp(u.version.substringBeforeLast('.'), c.festival, width = 40.dp, height = 48.dp, fontSize = 13)
+                        Column(Modifier.weight(1f)) {
+                            Text("Memora ${u.version} is ready", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.festivalInk)
+                            Text("See what’s new. ${megabytes(u.apkSize)}", fontSize = 15.sp, color = c.festivalInk)
+                        }
+                        Chevron()
+                    }
+                }
+                if (checks.failing > 0) Row(
+                    Modifier.fillMaxWidth().panel(c.paper, c.stamp).clickable(role = Role.Button) { navigate(Route.Checks) }.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(c.stamp), contentAlignment = Alignment.Center) {
+                        LineIcon(Ic.ALERT, c.onStamp, size = 20)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("Reminders may arrive late", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.stampDeep)
+                        Text(
+                            if (checks.failing == 1) "One of four checks needs fixing" else "${checks.failing} of four checks need fixing",
+                            fontSize = 15.sp, color = c.muted,
+                        )
+                    }
+                    Chevron()
+                }
+                SettingsSection("Deliveries") {
+                    PaperCard(padding = PaddingValues(horizontal = 16.dp), gap = 0.dp) {
+                        SettingsRow(Ic.BELL, c.stampDeep, c.stampSoft, "Reminders", reminderTimeSummary(hour, minute)) {
+                            page = SettingsPage.REMINDERS
+                        }
+                        Divider()
+                        SettingsRow(Ic.STAR, c.festival, c.festivalBg, "Festivals", festivalSummary(calendars, festivalCount)) {
+                            navigate(Route.Festivals)
+                        }
+                        Divider()
+                        SettingsRow(Ic.MAIL, violet, violetSoft, "Cards and wishes", signatureSummary(signature)) {
+                            page = SettingsPage.CARDS
+                        }
+                    }
+                }
+                SettingsSection("Safe keeping") {
+                    PaperCard(padding = PaddingValues(horizontal = 16.dp), gap = 0.dp) {
+                        SettingsRow(Ic.LOCK, c.ok, c.okSoft, "App lock and privacy", lockSummary(lock)) {
+                            page = SettingsPage.LOCK
+                        }
+                        Divider()
+                        SettingsRow(Ic.SAVE, c.ok, c.okSoft, "Backup and restore", backupSummary(lastBackup)) {
+                            page = SettingsPage.BACKUP
+                        }
+                        Divider()
+                        SettingsRow(
+                            Ic.PEOPLE, c.ok, c.okSoft, "Import from contacts",
+                            "Birthdays and anniversaries saved on your phone",
+                        ) { navigate(Route.Import) }
+                    }
+                }
+                SettingsSection("Look") {
+                    PaperCard(padding = PaddingValues(horizontal = 16.dp), gap = 0.dp) {
+                        SettingsRow(Ic.MOON, violet, violetSoft, "Theme", themeSummary(themeMode))
+                        Column(Modifier.padding(bottom = 12.dp)) {
+                            ChoiceRow(
+                                listOf("system" to "System", "light" to "Light", "dark" to "Dark"),
+                                themeMode,
+                                { activity.setTheme(it) },
+                            )
+                        }
+                        Divider()
+                        SettingsRow(Ic.HOUSE, c.festival, c.festivalBg, "Widget", widgetSummary(lock)) {
+                            navigate(Route.Widget)
+                        }
+                    }
+                }
+                SettingsSection("Memora") {
+                    PaperCard(padding = PaddingValues(horizontal = 16.dp), gap = 0.dp) {
+                        SettingsRow(
+                            Ic.REFRESH, c.ink, c.paperAlt, "Updates and about",
+                            aboutSummary(appVersion, update?.version, updateChecked != null),
+                        ) { page = SettingsPage.ABOUT }
+                    }
+                }
+            }
+            NavSpacer()
+        }
+    } else {
+        val title = when (current) {
+            SettingsPage.REMINDERS -> "Reminders"
+            SettingsPage.CARDS -> "Cards and wishes"
+            SettingsPage.LOCK -> "App lock and privacy"
+            SettingsPage.BACKUP -> "Backup and restore"
+            SettingsPage.ABOUT -> "Updates and about"
+        }
+        Column(Modifier.fillMaxSize()) {
+            ScreenHeader(title, onBack = { page = null })
+            key(current) {
+                val pageScroll = rememberScrollState()
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(pageScroll).padding(start = 20.dp, end = 20.dp, top = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    when (current) {
+                        SettingsPage.REMINDERS -> SettingsRemindersPage(
+                            hour = hour,
+                            minute = minute,
+                            onPickTime = { pickTime = true },
+                            alertStyle = alertStyle,
+                            onAlertStyle = { Prefs.alertStyle.set(it) },
+                            fullScreenOk = fullScreenOk,
+                            onAllowFullScreen = { Reminders.openFullScreenSettings(context) },
+                            offsets = offsets,
+                            onToggleOffset = { days ->
+                                val on = days in offsets
+                                val next = when {
+                                    on && offsets.size > 1 -> offsets - days
+                                    !on && offsets.size < 2 -> (offsets + days).sortedDescending()
+                                    else -> offsets
+                                }
+                                Prefs.defaultOffsets.set(next)
+                            },
+                            digest = digest,
+                            onDigest = {
+                                Prefs.weeklyDigest.set(it)
+                                thread { Reminders.syncAll(app) }
+                            },
+                            checksFailing = checks.failing,
+                            onChecks = { navigate(Route.Checks) },
+                        )
+                        SettingsPage.CARDS -> SettingsCardsPage(
+                            signature = signature,
+                            onSignature = { signature = it.take(40); Prefs.signature.set(signature.trim()) },
+                            onDeleteCards = {
+                                scope.launch {
+                                    val n = withContext(Dispatchers.IO) { Send.deleteSavedCards(app) }
+                                    Toast.makeText(
+                                        context,
+                                        if (n == 0) "No saved cards to delete" else "Deleted $n saved card${if (n == 1) "" else "s"}",
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            },
+                        )
+                        SettingsPage.LOCK -> SettingsLockPage(
+                            lock = lock,
+                            onLockChange = activity::changeLock,
+                            hideNamesChecked = lock || Prefs.hideOnLockScreen.from(settings),
+                            onHideNames = { Prefs.hideOnLockScreen.set(it) },
+                            hideScreenshotsChecked = lock || Prefs.blockScreenshots.from(settings),
+                            onHideScreenshots = { Prefs.blockScreenshots.set(it); activity.applyPrivacy() },
+                        )
+                        SettingsPage.BACKUP -> SettingsBackupPage(
+                            lastBackup = lastBackup,
+                            eventCount = eventCount,
+                            busy = busy,
+                            onBackup = { askBackupPassword = true },
+                            onRestore = { confirmRestore = true },
+                            onErase = { confirmErase = true },
+                        )
+                        SettingsPage.ABOUT -> SettingsAboutPage(
+                            appVersion = appVersion,
+                            justUpdated = justUpdated,
+                            updateVersion = update?.version,
+                            updateStatus = when {
+                                checking -> "Asking GitHub…"
+                                updateChecked == null -> "Not checked yet"
+                                else -> "Last checked ${checkedLabel(updateChecked)}"
+                            },
+                            updateChecked = updateChecked != null,
+                            checking = checking,
+                            autoUpdate = autoUpdate,
+                            onAutoUpdate = { Updates.setAutoCheck(it) },
+                            onOpenUpdate = { navigate(Route.Update) },
+                            onCheckUpdates = {
+                                checking = true
+                                scope.launch {
+                                    val result = withContext(Dispatchers.IO) { Updates.check(app) }
+                                    checking = false
+                                    when (result) {
+                                        CheckResult.FAILED -> Toast.makeText(
+                                            context, "Couldn’t reach GitHub. Check the connection and try again.", Toast.LENGTH_LONG,
+                                        ).show()
+                                        CheckResult.LATEST -> Toast.makeText(context, "You have the latest version", Toast.LENGTH_SHORT).show()
+                                        CheckResult.NEWER -> if (Updates.available(app) != null) navigate(Route.Update)
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -587,7 +532,10 @@ private fun PasswordDialog(
                 if (confirmTwice && pw.isNotEmpty()) PasswordField("Type it again", again) { again = it }
                 if (tooShort) Text("Use at least $minLength characters.", fontSize = 13.sp, color = c.stamp)
                 if (mismatch && again.isNotEmpty()) Text("The passwords don’t match.", fontSize = 13.sp, color = c.stamp)
-                if (allowEmpty) Text("Anyone who gets a backup without a password, on a shared drive or cloud folder say, can read all of it.", fontSize = 13.sp, color = c.muted)
+                if (allowEmpty) Text(
+                    "Anyone who gets a backup without a password, on a shared drive or cloud folder say, can read all of it.",
+                    fontSize = 13.sp, color = c.muted,
+                )
             }
         },
         confirmButton = {
@@ -614,7 +562,7 @@ private fun PasswordField(label: String, value: String, onChange: (String) -> Un
         textStyle = TextStyle(fontSize = 16.sp, color = c.ink),
         cursorBrush = SolidColor(c.stamp),
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .border(1.5.dp, c.faint, RoundedCornerShape(4.dp)).padding(horizontal = 12.dp, vertical = 13.dp)
+            .border(1.5.dp, c.faint, Round.field).padding(horizontal = 16.dp, vertical = 13.dp)
             .semantics { contentDescription = label },
         decorationBox = { inner ->
             Box {
@@ -625,4 +573,4 @@ private fun PasswordField(label: String, value: String, onChange: (String) -> Un
     )
 }
 
-private enum class PinStep { SET_FOR_LOCK, SET_NEW, VERIFY_FOR_CHANGE, VERIFY_FOR_OFF }
+private enum class SettingsPage { REMINDERS, CARDS, LOCK, BACKUP, ABOUT }

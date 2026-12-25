@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import com.smnexstudio.memora.reminders.AlertStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -13,7 +14,7 @@ import org.json.JSONObject
 import java.time.Instant
 import java.time.LocalDate
 
-private class Helper(context: Context) : SQLiteOpenHelper(context, "memora.db", null, 5) {
+private class Helper(context: Context) : SQLiteOpenHelper(context, "memora.db", null, 6) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.enableWriteAheadLogging()
     }
@@ -36,7 +37,9 @@ private class Helper(context: Context) : SQLiteOpenHelper(context, "memora.db", 
                 contact_id TEXT,
                 last_sent_year INTEGER,
                 lunar INTEGER NOT NULL DEFAULT 0,
-                send_via TEXT
+                send_via TEXT,
+                remind_how TEXT,
+                remind_at INTEGER
             )"""
         )
         db.execSQL("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
@@ -95,6 +98,12 @@ private class Helper(context: Context) : SQLiteOpenHelper(context, "memora.db", 
             db.execSQL("DELETE FROM settings WHERE key IN ('templateLang', 'country', 'festivalCountry')")
         }
         if (oldVersion < 5) db.execSQL("ALTER TABLE events ADD COLUMN send_via TEXT")
+        if (oldVersion < 6) {
+            db.execSQL("ALTER TABLE events ADD COLUMN remind_how TEXT")
+            db.execSQL("ALTER TABLE events ADD COLUMN remind_at INTEGER")
+            // App lock uses the phone's own lock now; nothing of the old Memora PIN is kept.
+            db.execSQL("DELETE FROM settings WHERE key IN ('appPinHash', 'appPinSalt', 'pinFails', 'pinLockUntil')")
+        }
     }
 }
 
@@ -190,6 +199,8 @@ object Repo {
         lastSentYear = int("last_sent_year"),
         lunar = int("lunar") == 1,
         sendVia = str("send_via"),
+        alert = AlertStyle.of(str("remind_how")),
+        remindAt = int("remind_at"),
     )
 
     fun listEvents(): List<MemoraEvent> = _events.value
@@ -207,7 +218,7 @@ object Repo {
             put("phone", e.phone); put("email", e.email); put("message", e.message)
             put("offsets", JSONArray(e.offsets).toString()); put("notes", e.notes); put("contact_id", e.contactId)
             put("lunar", if (e.lunar && e.year != null) 1 else 0)
-            put("send_via", e.sendVia)
+            put("send_via", e.sendVia); put("remind_how", e.alert?.id); put("remind_at", e.remindAt)
         }
         val result = if (id != null) {
             db.update("events", v, "id = ?", arrayOf(id.toString())); id
@@ -230,7 +241,7 @@ object Repo {
                     put("phone", e.phone); put("email", e.email); put("message", e.message)
                     put("offsets", JSONArray(e.offsets).toString()); put("notes", e.notes); put("contact_id", e.contactId)
                     put("lunar", if (e.lunar && e.year != null) 1 else 0)
-                    put("send_via", e.sendVia)
+                    put("send_via", e.sendVia); put("remind_how", e.alert?.id); put("remind_at", e.remindAt)
                 })
             }
             db.setTransactionSuccessful()
@@ -254,15 +265,17 @@ object Repo {
         historyChanged()
     }
 
-    /** Marks the year as handled and keeps a record of what was sent ("skipped" for skips). */
-    fun markSent(id: Long, year: Int, channel: String, message: String?) {
+    /** Marks the year as handled and keeps a record of what was sent ("skipped" for skips). Returns what [undoSent] needs. */
+    fun markSent(id: Long, year: Int, channel: String, message: String?): SentMark {
+        val before = byId[id]?.lastSentYear
+        val entry: Long
         db.beginTransaction()
         try {
             db.execSQL(
                 "UPDATE events SET last_sent_year = MAX(COALESCE(last_sent_year, 0), ?) WHERE id = ?",
                 arrayOf<Any>(year, id),
             )
-            db.insertOrThrow("history", null, ContentValues().apply {
+            entry = db.insertOrThrow("history", null, ContentValues().apply {
                 put("event_id", id); put("year", year); put("channel", channel)
                 put("message", message); put("sent_at", System.currentTimeMillis())
             })
@@ -272,6 +285,32 @@ object Repo {
         }
         refreshEvents()
         historyChanged()
+        return SentMark(id, entry, before)
+    }
+
+    /**
+     * Takes back a [markSent]: removes its history entry and puts the last sent year back. Does nothing
+     * the second time, and leaves the year alone if another entry has moved it on since.
+     */
+    fun undoSent(mark: SentMark): Boolean {
+        db.beginTransaction()
+        try {
+            val year = db.rawQuery(
+                "SELECT year FROM history WHERE id = ? AND event_id = ?", arrayOf(mark.entry.toString(), mark.eventId.toString()),
+            ).use { c -> if (c.moveToFirst()) c.getInt(0) else return false }
+            db.delete("history", "id = ?", arrayOf(mark.entry.toString()))
+            db.execSQL(
+                """UPDATE events SET last_sent_year = ? WHERE id = ? AND last_sent_year = ?
+                    AND NOT EXISTS (SELECT 1 FROM history WHERE event_id = events.id AND year = events.last_sent_year)""",
+                arrayOf<Any?>(mark.before, mark.eventId, year),
+            )
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        refreshEvents()
+        historyChanged()
+        return true
     }
 
     /** Newest first. */
@@ -393,6 +432,7 @@ object Repo {
     private val EVENT_COLS = listOf(
         "id", "type", "name", "title", "month", "day", "year", "phone", "email",
         "message", "offsets", "notes", "contact_id", "last_sent_year", "lunar", "send_via",
+        "remind_how", "remind_at",
     )
     private val HISTORY_COLS = listOf("id", "event_id", "year", "channel", "message", "sent_at")
     private val NOTE_COLS = listOf("id", "event_id", "kind", "text", "year", "created_at")
@@ -412,7 +452,7 @@ object Repo {
         val events = db.rawQuery("SELECT * FROM events", null).use { c -> JSONArray().apply { while (c.moveToNext()) put(c.toJson(EVENT_COLS)) } }
         val history = db.rawQuery("SELECT * FROM history", null).use { c -> JSONArray().apply { while (c.moveToNext()) put(c.toJson(HISTORY_COLS)) } }
         val notes = db.rawQuery("SELECT * FROM person_notes", null).use { c -> JSONArray().apply { while (c.moveToNext()) put(c.toJson(NOTE_COLS)) } }
-        // App lock, the PIN, update checks and downloaded festivals stay on this phone (see [Prefs]).
+        // App lock, update checks and downloaded festivals stay on this phone (see [Prefs]).
         val settings = JSONArray().apply {
             _settings.value.filterKeys { it !in Prefs.deviceOnly }.forEach { (k, v) -> put(JSONObject().put("key", k).put("value", v)) }
         }
@@ -425,11 +465,24 @@ object Repo {
     private fun JSONObject.optIntOrNull(key: String): Int? = if (isNull(key) || !has(key)) null else (opt(key) as? Number)?.toInt()
     private fun JSONObject.optStr(key: String): String? = if (isNull(key) || !has(key)) null else optString(key)
 
+    /** Far more than anyone would type or save; a backup beyond these is damaged or made to do harm. */
+    private const val MAX_TEXT = 100_000
+    private const val MAX_EVENTS = 20_000
+
+    /** One or two of the early reminders Memora offers, from a backup's list. */
+    private fun knownOffsets(s: String?): String {
+        val known = OFFSET_OPTIONS.map { it.first }
+        val offsets = parseOffsets(s?.takeIf { it.length <= 100 }).filter { it in known }.distinct().take(2)
+        return JSONArray(offsets.ifEmpty { listOf(3, 1) }).toString()
+    }
+
     /** Replaces all events, history and settings with the backup's. Returns the number of events restored. */
     fun importJson(text: String): Int {
         val root = try {
             JSONObject(text.removePrefix("\uFEFF"))
         } catch (_: Exception) {
+            throw IllegalArgumentException("This file is not a Memora backup.")
+        } catch (_: StackOverflowError) { // brackets nested far too deep
             throw IllegalArgumentException("This file is not a Memora backup.")
         }
         if (root.optString("app") != "memora" || root.optJSONArray("events") == null) {
@@ -437,11 +490,12 @@ object Repo {
         }
         val events = root.getJSONArray("events").let { a -> List(a.length()) { a.optJSONObject(it) } }.filterNotNull().filter { o ->
             val month = o.optIntOrNull("month"); val day = o.optIntOrNull("day"); val year = o.optIntOrNull("year")
-            o.has("id") && !o.optStr("name").isNullOrBlank() && o.optStr("message") != null &&
+            // Ids below 1 are never Memora's own; reminders being tried use them.
+            o.optLong("id") > 0 && !o.optStr("name").isNullOrBlank() && o.optStr("message") != null &&
                 EventType.from(o.optStr("type")) != null &&
                 month != null && month in 1..12 && day != null && day in 1..31 &&
                 (year == null || year in 1801..2999)
-        }
+        }.distinctBy { it.getLong("id") }
         val ids = events.map { it.getLong("id") }.toSet()
         val history = root.optJSONArray("history")?.let { a -> List(a.length()) { a.optJSONObject(it) } }.orEmpty()
             .filterNotNull().filter { it.optLong("event_id", -1) in ids && it.optIntOrNull("year") != null }
@@ -449,6 +503,10 @@ object Repo {
             .filterNotNull().filter { it.optLong("event_id", -1) in ids && !it.optStr("text").isNullOrBlank() }
         val settings = root.optJSONArray("settings")?.let { a -> List(a.length()) { a.optJSONObject(it) } }.orEmpty()
             .filterNotNull().filter { s -> Prefs.restorable[s.optString("key")]?.accepts(s.optString("value")) == true }
+
+        // Android can't read back a row over 2 MB, which would keep Memora from opening.
+        val tooLong = (events + history + notes + settings).any { o -> o.keys().asSequence().any { (o.opt(it) as? String).orEmpty().length > MAX_TEXT } }
+        if (events.size > MAX_EVENTS || tooLong) throw IllegalArgumentException("This backup file is damaged.")
 
         db.beginTransaction()
         try {
@@ -460,13 +518,15 @@ object Repo {
                     put("id", o.getLong("id")); put("type", o.getString("type")); put("name", o.getString("name"))
                     put("title", o.optStr("title")); put("month", o.optIntOrNull("month")); put("day", o.optIntOrNull("day"))
                     put("year", o.optIntOrNull("year")); put("phone", o.optStr("phone")); put("email", o.optStr("email"))
-                    put("message", o.getString("message")); put("offsets", o.optStr("offsets") ?: "[3,1]")
+                    put("message", o.getString("message")); put("offsets", knownOffsets(o.optStr("offsets")))
                     put("notes", o.optStr("notes"))
                     // Contact ids differ between phones, so don't carry them over.
                     putNull("contact_id")
                     put("last_sent_year", o.optIntOrNull("last_sent_year"))
                     put("lunar", if (o.optIntOrNull("lunar") == 1 && o.optIntOrNull("year") != null) 1 else 0)
                     put("send_via", o.optStr("send_via")?.takeIf { Channel.from(it) != null })
+                    put("remind_how", AlertStyle.of(o.optStr("remind_how"))?.id)
+                    put("remind_at", o.optIntOrNull("remind_at")?.takeIf { it in 0 until 24 * 60 })
                 })
             }
             for (n in notes) {

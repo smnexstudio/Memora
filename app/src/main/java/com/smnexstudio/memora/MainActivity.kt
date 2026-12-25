@@ -2,6 +2,7 @@ package com.smnexstudio.memora
 
 import androidx.compose.runtime.LaunchedEffect
 import com.smnexstudio.memora.data.Prefs
+import com.smnexstudio.memora.data.Repo
 import android.Manifest
 import android.content.Intent
 import android.os.Bundle
@@ -35,22 +36,16 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontStyle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.compose.material3.Text
@@ -72,32 +67,29 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.toRoute
+import com.smnexstudio.memora.ui.Cloud
+import com.smnexstudio.memora.ui.Kabu
+import com.smnexstudio.memora.ui.KabuPose
+import com.smnexstudio.memora.ui.clouds
 import com.smnexstudio.memora.ui.Route
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navDeepLink
-import com.smnexstudio.memora.data.AppPin
 import com.smnexstudio.memora.platform.LinkGuard
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.smnexstudio.memora.ui.PinColors
-import com.smnexstudio.memora.ui.PinEntry
-import com.smnexstudio.memora.ui.SetPinDialog
 import android.widget.Toast
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.smnexstudio.memora.logic.GoogleHolidays
 import com.smnexstudio.memora.reminders.Reminders
 import com.smnexstudio.memora.ui.MemoraTheme
 import com.smnexstudio.memora.ui.BottomNav
-import com.smnexstudio.memora.ui.HandFont
 import com.smnexstudio.memora.ui.DisplayFont
 import com.smnexstudio.memora.ui.Ic
 import com.smnexstudio.memora.ui.LineIcon
-import com.smnexstudio.memora.ui.Skin
 import com.smnexstudio.memora.ui.Tab
-import com.smnexstudio.memora.ui.dashedBorder
 import com.smnexstudio.memora.ui.screens.ApproveScreen
 import com.smnexstudio.memora.ui.screens.CalendarScreen
 import com.smnexstudio.memora.ui.screens.MissedScreen
@@ -106,24 +98,30 @@ import com.smnexstudio.memora.ui.screens.ReminderChecksScreen
 import com.smnexstudio.memora.ui.screens.SearchScreen
 import com.smnexstudio.memora.ui.screens.UpdateScreen
 import com.smnexstudio.memora.ui.screens.WidgetSettingsScreen
+import com.smnexstudio.memora.ui.screens.asksForSignature
 import com.smnexstudio.memora.ui.screens.EditScreen
 import com.smnexstudio.memora.ui.screens.EventScreen
 import com.smnexstudio.memora.ui.screens.FestivalsScreen
+import com.smnexstudio.memora.ui.screens.FirstRunScreen
 import com.smnexstudio.memora.ui.screens.HomeScreen
 import com.smnexstudio.memora.ui.screens.ImportScreen
+import com.smnexstudio.memora.ui.screens.SentScreen
 import com.smnexstudio.memora.ui.screens.SettingsScreen
+import com.smnexstudio.memora.ui.statusStrip
 import com.smnexstudio.memora.ui.theme as memoraTheme
 import kotlin.concurrent.thread
+import com.smnexstudio.memora.ui.Round
 
 /** Leaving for WhatsApp or the file picker and coming back within this window doesn't relock.
  *  Timed with the uptime clock, so changing the phone's date or time can't stretch it. */
 private const val LOCK_GRACE_MS = 60_000L
 
+/** Whether coming to the front asks for the lock: when opened locked, or after [away] milliseconds elsewhere (null: just opened). */
+internal fun asksToUnlock(away: Long?, locked: Boolean) = if (away == null) locked else away > LOCK_GRACE_MS
+
 class MainActivity : FragmentActivity() {
     private var themeMode by mutableStateOf("system")
-    private var themeStyle by mutableStateOf(Skin.POSTCARD.id)
     private var locked by mutableStateOf(false)
-    private var pinAsked by mutableStateOf(false) // asked this time the app was opened
     private var leftAt: Long? = null
     private var authenticating = false
     private var nav: NavHostController? = null
@@ -137,25 +135,23 @@ class MainActivity : FragmentActivity() {
         LinkGuard.clean(intent)
         enableEdgeToEdge()
         themeMode = Prefs.themeMode.get()
-        themeStyle = Prefs.themeStyle.get()
         locked = isLockEnabled()
         applyPrivacy()
 
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
+        // On a fresh install the card name is asked first, so the two questions don't cover each other.
+        val firstRun = asksForSignature(Prefs.signatureAsked.get(), Prefs.signature.get(), Repo.listEvents().isNotEmpty())
+        if (!firstRun) askForNotifications()
         // Download festival dates if any are missing (only once festivals are switched on: the
         // download tells Google which holiday calendars were picked), then rebuild alarms so
         // one-off ones (milestones, digest, festivals) roll forward.
         thread {
             if (Prefs.festivals.get().isNotEmpty()) GoogleHolidays.ensure()
-            Reminders.syncAll(applicationContext)
+            Reminders.markSummary()
+            Reminders.syncAll(applicationContext, catchUp = true)
         }
 
         setContent {
             val dark = themeMode == "dark" || (themeMode == "system" && isSystemInDarkTheme())
-            val skin = Skin.from(themeStyle)
             // Status and navigation bar icons follow Memora's theme, not the phone's.
             DisposableEffect(dark) {
                 val style = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -163,20 +159,15 @@ class MainActivity : FragmentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 onDispose {}
             }
-            MemoraTheme(dark, skin) {
+            MemoraTheme(dark) {
+                var asking by remember { mutableStateOf(firstRun) }
                 Box(Modifier.fillMaxSize().background(memoraTheme.c.ground)) {
                     // Kept composed so nothing in progress is lost, but nothing under the lock can be read out.
-                    Box(Modifier.fillMaxSize().then(if (locked) Modifier.clearAndSetSemantics {} else Modifier)) { AppNav() }
-                    // Content scrolls under a solid strip, not under the clock and icons.
-                    Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(memoraTheme.c.ground))
-                    // Locks turned on before the Memora PIN existed have none; ask once unlocked.
-                    if (!locked && !pinAsked && isLockEnabled() && !AppPin.isSet()) SetPinDialog(
-                        "Set a Memora PIN",
-                        onDismiss = { pinAsked = true },
-                    ) { pin ->
-                        pinAsked = true
-                        changePin(pin) { Toast.makeText(this@MainActivity, "PIN saved", Toast.LENGTH_SHORT).show() }
+                    Box(Modifier.fillMaxSize().then(if (locked) Modifier.clearAndSetSemantics {} else Modifier)) {
+                        if (asking) FirstRunScreen { asking = false; askForNotifications() } else AppNav()
                     }
+                    // Content scrolls under a solid strip, not under the clock and icons.
+                    Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(statusStrip ?: memoraTheme.c.ground))
                     if (locked) Dialog(
                         onDismissRequest = {},
                         properties = DialogProperties(
@@ -186,10 +177,16 @@ class MainActivity : FragmentActivity() {
                     ) {
                         // Back leaves the app instead of revealing it.
                         BackHandler { moveTaskToBack(true) }
-                        MemoraTheme(dark, skin) { LockScreen(canUseLock(), onBiometric = { unlock() }, onUnlocked = { locked = false }) }
+                        MemoraTheme(dark) { LockScreen(onUnlock = { unlock() }) }
                     }
                 }
             }
+        }
+    }
+
+    private fun askForNotifications() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
@@ -204,14 +201,15 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (!authenticating) leftAt = SystemClock.elapsedRealtime()
+        // Also while Android's unlock prompt is up: leaving from there must start the clock too.
+        leftAt = SystemClock.elapsedRealtime()
     }
 
     override fun onStart() {
         super.onStart()
         val away = leftAt?.let { SystemClock.elapsedRealtime() - it }
         leftAt = null
-        if (isLockEnabled() && (away == null && locked || away != null && away > LOCK_GRACE_MS)) {
+        if (isLockEnabled() && asksToUnlock(away, locked)) {
             locked = true
             unlock()
         }
@@ -222,16 +220,10 @@ class MainActivity : FragmentActivity() {
         themeMode = mode
     }
 
-    /** Postcard or Departures; see [Skin]. */
-    fun setStyle(style: String) {
-        Prefs.themeStyle.set(style)
-        themeStyle = style
-    }
-
     // ---- App lock ----
 
     // Class 3 (strong) biometrics only: weaker face unlock on some phones can be fooled by a photo.
-    // Phones without one fall back to the screen lock or the Memora PIN.
+    // Phones without one fall back to the screen lock.
     private fun authenticators() =
         BIOMETRIC_STRONG or DEVICE_CREDENTIAL
 
@@ -269,51 +261,28 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun unlock() {
-        when {
-            canUseLock() -> authenticate("Unlock Memora") { ok -> if (ok) locked = false }
-            // The lock screen asks for the Memora PIN.
-            AppPin.isSet() -> Unit
-            // Locks turned on before the Memora PIN existed, on a phone that has since lost its
-            // fingerprint and screen lock: nothing could unlock it, so don't trap the data.
-            else -> locked = false
-        }
+        if (canUseLock()) return authenticate("Unlock Memora") { ok -> if (ok) locked = false }
+        // The phone's screen lock was removed, which needs the owner: nothing could unlock Memora, so don't trap the data.
+        locked = false
+        Toast.makeText(this, "App lock needs a screen lock on this phone", Toast.LENGTH_LONG).show()
     }
 
-    /** Turns the lock on with [pin] as Memora's own PIN, after the phone's lock confirms it's the owner. */
-    fun turnOnLock(pin: String, done: (Boolean) -> Unit) {
-        val finish = {
-            thread {
-                AppPin.set(pin)
-                Prefs.appLock.set(true)
-                runOnUiThread {
-                    applyPrivacy()
-                    NextEventsWidget.updateAll(this)
-                    done(true)
-                }
-            }
-        }
-        if (canUseLock()) authenticate("Turn on app lock") { ok -> if (ok) finish() else done(false) } else finish()
-    }
-
-    /** Asks for the phone's lock, then turns the app lock off. Without one, check the Memora PIN and call [finishTurnOff]. */
-    fun turnOffLock(done: (Boolean) -> Unit) {
-        authenticate("Turn off app lock") { ok ->
-            if (ok) finishTurnOff()
-            done(ok)
-        }
-    }
-
-    fun finishTurnOff() {
-        Prefs.appLock.set(false)
-        AppPin.clear()
+    /** The app lock setting changed: screenshots and what widgets show follow it. */
+    fun lockChanged() {
         applyPrivacy()
         NextEventsWidget.updateAll(this)
     }
 
-    fun changePin(pin: String, done: () -> Unit) {
-        thread {
-            AppPin.set(pin)
-            runOnUiThread(done)
+    /** Turns the app lock on or off once the phone's own lock confirms it's the owner. Without one it can only be turned off. */
+    fun changeLock(on: Boolean) {
+        val change = {
+            Prefs.appLock.set(on)
+            lockChanged()
+        }
+        when {
+            canUseLock() -> authenticate(if (on) "Turn on app lock" else "Turn off app lock") { ok -> if (ok) change() }
+            on -> Toast.makeText(this, "Set a screen lock on this phone first", Toast.LENGTH_LONG).show()
+            else -> change()
         }
     }
 
@@ -341,7 +310,7 @@ class MainActivity : FragmentActivity() {
                 // The locked widget's "Tap to view" lands here, on today.
                 composable<Route.Calendar>(deepLinks = listOf(navDeepLink<Route.Calendar>(basePath = "memora://calendar"))) { CalendarScreen(navigate = go) }
                 composable<Route.People> { PeopleScreen(navigate = go) }
-                composable<Route.Settings> { SettingsScreen(activity = this@MainActivity, themeMode = themeMode, themeStyle = themeStyle, navigate = go) }
+                composable<Route.Settings> { SettingsScreen(activity = this@MainActivity, themeMode = themeMode, navigate = go) }
                 composable<Route.Search> { SearchScreen(onBack = back, navigate = go) }
                 composable<Route.Edit> { e ->
                     val r = e.toRoute<Route.Edit>()
@@ -357,7 +326,13 @@ class MainActivity : FragmentActivity() {
                 // Notifications open memora://approve/5, or memora://approve/5?channel=whatsapp.
                 composable<Route.Approve>(deepLinks = listOf(navDeepLink<Route.Approve>(basePath = "memora://approve"))) { e ->
                     val r = e.toRoute<Route.Approve>()
-                    ApproveScreen(id = r.id, initialChannel = r.channel, year = r.year.takeIf { it > 1900 }, belated = r.belated, onBack = back)
+                    ApproveScreen(id = r.id, initialChannel = r.channel, year = r.year.takeIf { it > 1900 }, belated = r.belated, onBack = back, onSent = { sent ->
+                        // The finished card makes way: Back from "Off it goes" leaves to where the wish began.
+                        navController.navigate(sent) { popUpTo<Route.Approve> { inclusive = true } }
+                    })
+                }
+                composable<Route.Sent> { e ->
+                    SentScreen(e.toRoute<Route.Sent>(), onHome = { if (!navController.popBackStack(Route.Home, inclusive = false)) go(Route.Home) }, onBack = back)
                 }
                 composable<Route.Import> { ImportScreen(onBack = back) }
                 composable<Route.Festivals> { FestivalsScreen(onBack = back) }
@@ -384,86 +359,43 @@ class MainActivity : FragmentActivity() {
 }
 
 /**
- * What the app hides behind until unlocked. Postcard: "Sealed", a postcard on navy.
- * Departures: "Locked", a panel on the night board. Both keep one look whatever the light or dark mode.
+ * What the app hides behind until unlocked. It keeps one look whatever the light or dark mode.
  */
 @Composable
-private fun LockScreen(canUseBiometric: Boolean, onBiometric: () -> Unit, onUnlocked: () -> Unit) {
-    val board = memoraTheme.board
-    val navy = Color(0xFF23395B)
-    val paper = Color(0xFFFFFDF8)
-    val red = Color(0xFFB23A2E)
-    val ground = if (board) Color(0xFF121417) else navy
-    val card = if (board) Color(0xFF1A1D22) else paper
-    val cardInk = if (board) Color(0xFFF2EFE9) else navy
-    val light = if (board) Color(0xFFF2EFE9) else paper
-    val accent = if (board) Color(0xFFF2C14E) else red
-    val onAccent = if (board) Color(0xFF17140A) else paper
-    val soft = if (board) Color(0xFFA3A6AB) else Color(0xFFD3D8E6)
+private fun LockScreen(onUnlock: () -> Unit) {
+    val navy = Color(0xFF16263F)
+    val paper = Color(0xFFFFFFFF)
+    val soft = Color(0xFFCDDFF1)
+    val key = Color(0xFF2B3B56)
     Column(
-        Modifier.fillMaxSize().background(ground)
+        Modifier.fillMaxSize().background(navy).clouds(Color(0xFF1F3252), Cloud(-0.09f, 84.dp, 1.2f), Cloud(0.72f, 48.dp, 1.2f))
             // Swallow touches so nothing behind the lock can be used.
             .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {}
-            .systemBarsPadding().verticalScroll(rememberScrollState()).padding(start = 28.dp, end = 28.dp, top = 28.dp, bottom = 24.dp),
+            .systemBarsPadding().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        Row(
-            Modifier.width(260.dp).rotate(if (board) 0f else -2f)
-                .then(if (board) Modifier.clip(RoundedCornerShape(10.dp)) else Modifier)
-                .background(card).drawBehind {
-                    if (board) {
-                        // An amber rule along the top, like the head of the board.
-                        drawRect(accent, Offset.Zero, Size(size.width, 3.dp.toPx()))
-                        return@drawBehind
-                    }
-                    // Airmail stripe along the top edge.
-                    var x = 0f
-                    val h = 6.dp.toPx()
-                    val unit = 6.dp.toPx()
-                    while (x < size.width) {
-                        drawRect(red, Offset(x, 0f), Size(2 * unit, h))
-                        drawRect(navy, Offset(x + 3 * unit, 0f), Size(2 * unit, h))
-                        x += 6 * unit
-                    }
-                }.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Box(
-                Modifier.size(48.dp, 58.dp).dashedBorder(accent, 2.dp).padding(3.dp)
-                    .then(if (board) Modifier.clip(RoundedCornerShape(4.dp)) else Modifier).background(accent),
-                contentAlignment = Alignment.Center,
-            ) { Text("M", fontFamily = DisplayFont, fontStyle = FontStyle.Italic, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, color = onAccent) }
-            Column {
-                Text(if (board) "LOCKED" else "Sealed", fontFamily = DisplayFont, fontStyle = FontStyle.Italic, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, color = cardInk)
-                Text(
-                    "Unlock to see your people, notes and wishes.", fontFamily = HandFont,
-                    fontSize = (19 * memoraTheme.handScale).sp, lineHeight = (if (board) 18 else 21).sp, color = cardInk,
-                )
+        // Kabu stands on the card's top edge.
+        Box(contentAlignment = Alignment.TopCenter) {
+            Column(
+                Modifier.padding(top = 138.dp).widthIn(max = 300.dp).fillMaxWidth().clip(Round.card).background(paper)
+                    .padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("Sealed", fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, lineHeight = 32.sp, color = navy)
+                Text("Only you can open this one.", fontSize = 16.sp, lineHeight = 22.sp, color = Color(0xFF4A5B76), textAlign = TextAlign.Center)
             }
+            Kabu(KabuPose.PERCH, 160.dp)
         }
-        val fingerprint: @Composable () -> Unit = {
-            Box(
-                Modifier.size(64.dp).clip(CircleShape).dashedBorder(if (board) accent.copy(alpha = 0.6f) else Color(0xFFF2B8AE), 2.dp, radius = 32.dp)
-                    .clickable(role = Role.Button, onClick = onBiometric).semantics { contentDescription = "Unlock with fingerprint or phone screen lock" },
-                contentAlignment = Alignment.Center,
-            ) { LineIcon(Ic.FINGERPRINT, light, size = 30) }
-        }
-        if (AppPin.isSet()) {
-            Text(
-                if (canUseBiometric) "Enter your Memora PIN, or tap the fingerprint" else "Enter your Memora PIN",
-                fontSize = 15.sp, color = soft, textAlign = TextAlign.Center,
-            )
-            PinEntry(
-                if (board) PinColors(ink = light, muted = soft, key = Color(0x14FFFFFF), accent = accent, onAccent = onAccent)
-                else PinColors(ink = paper, muted = soft, key = Color(0x1FFFFDF8), accent = Color(0xFFF2A93B), onAccent = Color(0xFF3A2600)),
-                "Unlock", onUnlocked, extraKey = if (canUseBiometric) fingerprint else null,
-            )
-        } else {
-            Spacer(Modifier.heightIn(min = 120.dp))
-            fingerprint()
-            Text("Touch to unlock with your fingerprint or phone PIN", fontSize = 15.sp, color = soft, textAlign = TextAlign.Center)
-        }
+        Spacer(Modifier.heightIn(min = 60.dp))
+        FingerprintKey(Modifier.size(96.dp).clip(CircleShape).background(key), 44, onUnlock)
+        Text("Touch to unlock with your fingerprint or phone PIN", fontSize = 16.sp, lineHeight = 22.sp, color = soft, textAlign = TextAlign.Center)
     }
 }
+
+@Composable
+private fun FingerprintKey(modifier: Modifier, size: Int, onClick: () -> Unit) = Box(
+    modifier.clip(RoundedCornerShape(50)).clickable(role = Role.Button, onClick = onClick)
+        .semantics { contentDescription = "Unlock with fingerprint or phone screen lock" },
+    contentAlignment = Alignment.Center,
+) { LineIcon(Ic.FINGERPRINT, Color.White, size = size) }

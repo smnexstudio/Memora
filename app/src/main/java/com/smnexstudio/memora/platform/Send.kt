@@ -25,8 +25,10 @@ object Send {
     fun whatsApp(context: Context, phone: String, message: String) {
         val number = waNumber(phone)
         require(number.length >= 7) { "Please enter a valid phone number with country code (e.g. +91 9876543210)." }
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$number?text=${Uri.encode(message)}"))
-        start(context, intent, "WhatsApp could not be opened. Make sure WhatsApp is installed.")
+        // Only to WhatsApp itself: a browser would keep the number and the message in its history.
+        val pkg = whatsAppPackage(context) ?: throw IllegalStateException("WhatsApp isn’t installed on this phone.")
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$number?text=${Uri.encode(message)}")).setPackage(pkg)
+        start(context, intent, "WhatsApp could not be opened.")
     }
 
     fun sms(context: Context, phone: String, message: String) {

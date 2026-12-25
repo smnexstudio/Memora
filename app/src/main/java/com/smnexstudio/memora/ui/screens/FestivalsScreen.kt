@@ -1,12 +1,8 @@
 package com.smnexstudio.memora.ui.screens
 
-import com.smnexstudio.memora.ui.festivalVersion
-import com.smnexstudio.memora.data.Prefs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +12,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -28,46 +25,54 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.smnexstudio.memora.logic.MAX_CALENDARS
-import com.smnexstudio.memora.logic.MONTHS
+import com.smnexstudio.memora.data.Prefs
 import com.smnexstudio.memora.logic.GoogleHolidays
+import com.smnexstudio.memora.logic.Festival
+import com.smnexstudio.memora.logic.MONTHS
 import com.smnexstudio.memora.logic.availableFestivals
 import com.smnexstudio.memora.logic.chosenCalendars
 import com.smnexstudio.memora.logic.daysUntil
 import com.smnexstudio.memora.logic.nextFestivalDate
+import com.smnexstudio.memora.logic.shortDate
 import com.smnexstudio.memora.logic.today
 import com.smnexstudio.memora.reminders.Reminders
 import com.smnexstudio.memora.ui.CalendarsDialog
-import com.smnexstudio.memora.ui.DashedDivider
+import com.smnexstudio.memora.ui.CardRow
+import com.smnexstudio.memora.ui.Chevron
 import com.smnexstudio.memora.ui.DisplayFont
+import com.smnexstudio.memora.ui.Divider
 import com.smnexstudio.memora.ui.Ic
 import com.smnexstudio.memora.ui.IconTap
+import com.smnexstudio.memora.ui.Kabu
+import com.smnexstudio.memora.ui.KabuPose
 import com.smnexstudio.memora.ui.LineIcon
 import com.smnexstudio.memora.ui.LinkText
 import com.smnexstudio.memora.ui.Look
 import com.smnexstudio.memora.ui.PaperCard
 import com.smnexstudio.memora.ui.PaperSwitch
 import com.smnexstudio.memora.ui.PostButton
-import com.smnexstudio.memora.ui.RubberStamp
+import com.smnexstudio.memora.ui.Round
 import com.smnexstudio.memora.ui.ScreenHeader
 import com.smnexstudio.memora.ui.SectionTitle
+import com.smnexstudio.memora.ui.Stamp
 import com.smnexstudio.memora.ui.SwitchRow
-import com.smnexstudio.memora.ui.dashedBorder
-import com.smnexstudio.memora.ui.daysLeft
-import com.smnexstudio.memora.ui.paper
+import com.smnexstudio.memora.ui.dayTitle
+import com.smnexstudio.memora.ui.festivalVersion
 import com.smnexstudio.memora.ui.theme
-import com.smnexstudio.memora.ui.tiltFor
-import com.smnexstudio.memora.ui.weekday
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.concurrent.thread
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun FestivalsScreen(onBack: () -> Unit) {
@@ -77,6 +82,7 @@ fun FestivalsScreen(onBack: () -> Unit) {
     val calendars = chosenCalendars(Prefs.calendars.current)
     val early = Prefs.festivalEarly.current
     val festivalDates = festivalVersion()
+    val now = today()
     val festivals = remember(festivalDates) {
         availableFestivals().map { it to nextFestivalDate(it) }.sortedWith(compareBy(nullsLast()) { it.second })
     }
@@ -100,27 +106,50 @@ fun FestivalsScreen(onBack: () -> Unit) {
         thread { Reminders.syncAll(app) }
     }
 
+    val nextFestival = festivals.firstOrNull { it.first.id in ids && it.second != null }?.let { it.first to it.second!! }
+    val anyOn = festivals.any { it.first.id in ids }
+
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Festivals", onBack)
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            PaperCard(padding = PaddingValues(horizontal = 16.dp, vertical = 14.dp), gap = 12.dp) {
+            if (nextFestival != null) FestivalHero(nextFestival.first, nextFestival.second, now)
+            else if (!anyOn && festivals.isNotEmpty()) FestivalPromptHero()
+
+            if (festivals.isNotEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    SectionTitle("Holiday calendars, ${calendars.size} of $MAX_CALENDARS", Modifier.weight(1f), size = 17)
-                    LinkText("Change", { pickCalendars = true })
+                    SectionTitle("Remind me about", Modifier.weight(1f))
+                    val allOn = festivals.all { it.first.id in ids }
+                    LinkText(if (allOn) "All off" else "All on", { setAll(!allOn) })
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    calendars.forEach { k ->
-                        Box(
-                            Modifier.heightIn(min = 44.dp).background(c.festivalBg).dashedBorder(c.festival, 1.5.dp).padding(horizontal = 14.dp),
-                            contentAlignment = Alignment.Center,
-                        ) { Text(k.name, fontWeight = FontWeight.Bold, color = c.festivalInk) }
+                PaperCard(padding = PaddingValues(horizontal = 16.dp, vertical = 0.dp), gap = 0.dp) {
+                    festivals.forEachIndexed { i, (f, next) ->
+                        if (i > 0) Divider()
+                        FestivalRow(f, next, f.id in ids, now) { on ->
+                            Prefs.festivals.set(if (on) ids + f.id else ids - f.id)
+                            thread { Reminders.syncAll(app) }
+                        }
                     }
                 }
-                DashedDivider()
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            }
+
+            PaperCard(padding = PaddingValues(horizontal = 16.dp, vertical = 2.dp), gap = 0.dp) {
+                CardRow(
+                    "Holiday calendars",
+                    calendars.joinToString(" and ") { it.name },
+                    onClick = { pickCalendars = true },
+                    trailing = { Chevron() },
+                )
+                Divider()
+                SwitchRow("Also remind a week before", "On top of the morning-of reminder", early, { on ->
+                    Prefs.festivalEarly.set(on)
+                    thread { Reminders.syncAll(app) }
+                })
+                Divider()
+                Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     val years = GoogleHolidays.storedYears()
                     when {
                         loading -> CircularProgressIndicator(Modifier.size(18.dp), color = c.festival, strokeWidth = 2.dp)
@@ -133,62 +162,119 @@ fun FestivalsScreen(onBack: () -> Unit) {
                             festivals.isEmpty() -> "Couldn’t download festivals. Check your internet connection."
                             else -> "${years.joinToString(" and ")} dates downloaded from Google Calendar${fetchedAt?.let { ", ${whenText(it)}" } ?: ""}"
                         },
-                        Modifier.weight(1f), fontSize = 13.sp, color = c.muted,
+                        Modifier.weight(1f), fontSize = 14.sp, lineHeight = 19.sp, color = c.muted,
                     )
                     IconTap(Ic.REFRESH, "Download dates again", { refresh = true; attempt++ })
                 }
             }
 
-            PaperCard(padding = PaddingValues(horizontal = 16.dp, vertical = 2.dp), gap = 0.dp) {
-                SwitchRow("Also remind a week before", "On top of the morning-of reminder", early, { on ->
-                    Prefs.festivalEarly.set(on)
-                    thread { Reminders.syncAll(app) }
-                })
-            }
-
-            if (festivals.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SectionTitle("Remind me on the day", Modifier.weight(1f), size = 17)
-                    val allOn = festivals.all { it.first.id in ids }
-                    LinkText(if (allOn) "All off" else "All on", { setAll(!allOn) })
-                }
-                festivals.forEachIndexed { i, (f, next) ->
-                    Row(
-                        Modifier.fillMaxWidth().rotate(if (theme.board) 0f else tiltFor(i) * 0.7f).paper(c.paper, c.shadow).padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        Column(
-                            Modifier.size(46.dp, 54.dp).dashedBorder(c.festival, 1.5.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-                        ) {
-                            if (next != null) {
-                                Text(MONTHS[next.monthValue - 1].take(3).uppercase(), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = c.festival, lineHeight = 11.sp)
-                                Text("${next.dayOfMonth}", fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, color = c.festival, lineHeight = 22.sp)
-                            } else Text("?", fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, color = c.festival)
-                        }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(f.name, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = c.ink)
-                            Text(
-                                next?.let { d ->
-                                    val n = daysUntil(d)
-                                    weekday(d) + (if (d.year != today().year) ", ${d.year}" else "") + if (n in 0..30) ", ${if (n == 0) "today" else "in ${daysLeft(n)}"}" else ""
-                                } ?: "Date not available yet",
-                                fontSize = 13.sp, color = c.muted,
-                            )
-                            if (f.approximate) RubberStamp("May shift by a day", c.festival, tilt = -3f, fontSize = 11)
-                        }
-                        PaperSwitch(f.id in ids, { on ->
-                            Prefs.festivals.set(if (on) ids + f.id else ids - f.id)
-                            thread { Reminders.syncAll(app) }
-                        })
-                    }
-                }
-            } else if (!loading) PostButton("Try again", { attempt++ }, Modifier.fillMaxWidth(), look = Look.OUTLINE)
+            if (festivals.isEmpty() && !loading) PostButton("Try again", { attempt++ }, Modifier.fillMaxWidth(), look = Look.SOFT)
         }
     }
 
     if (pickCalendars) CalendarsDialog { pickCalendars = false }
+}
+
+/** The line under a festival's name: "Today", "In 11 days", "Fri, 15 Jan 2027" or "Date not available yet". */
+internal fun festivalLine(date: LocalDate?, today: LocalDate, approximate: Boolean): String {
+    val base = if (date == null) "Date not available yet" else {
+        val n = daysUntil(date, today)
+        when {
+            n == 0 -> "Today"
+            n == 1 -> "Tomorrow"
+            n in 2..60 -> "In $n days"
+            else -> shortDate(date) + if (date.year != today.year) " ${date.year}" else ""
+        }
+    }
+    return if (date != null && approximate) "$base, may shift by a day" else base
+}
+
+@Composable
+private fun FestivalHero(f: Festival, date: LocalDate, now: LocalDate) {
+    val c = theme.c
+    val largeText = LocalDensity.current.fontScale > 1.3f
+    val pose = if (f.name.contains("Diwali", ignoreCase = true) || f.name.contains("Deepavali", ignoreCase = true)) KabuPose.DIWALI
+    else KabuPose.FESTIVAL
+    val n = daysUntil(date, now)
+    val title = "${f.name} ${when (n) {
+        0 -> "today"
+        1 -> "tomorrow"
+        else -> "in $n days"
+    }}"
+    val dateLine = dayTitle(date) + if (f.approximate) ", may shift by a day" else ""
+    val panel = Modifier.fillMaxWidth().clip(Round.hero).background(c.festivalBg)
+    if (largeText) Column(
+        panel.padding(horizontal = 18.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Kabu(pose, 110.dp)
+        FestivalHeroText("Next festival", title, dateLine, Modifier.fillMaxWidth())
+    } else Row(panel.padding(start = 18.dp, top = 16.dp, end = 8.dp), verticalAlignment = Alignment.Bottom) {
+        FestivalHeroText("Next festival", title, dateLine, Modifier.weight(1f).padding(bottom = 18.dp))
+        Kabu(pose, 150.dp)
+    }
+}
+
+@Composable
+private fun FestivalHeroText(label: String, title: String, dateLine: String, modifier: Modifier = Modifier) {
+    val c = theme.c
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (label.isNotEmpty()) Text(label, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = c.festivalInk)
+        Text(
+            title, fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, lineHeight = 34.sp,
+            color = c.festivalInk, maxLines = 3, overflow = TextOverflow.Ellipsis,
+        )
+        Text(dateLine, fontSize = 15.sp, lineHeight = 20.sp, color = c.festivalInk)
+    }
+}
+
+@Composable
+private fun FestivalPromptHero() {
+    val c = theme.c
+    val largeText = LocalDensity.current.fontScale > 1.3f
+    val panel = Modifier.fillMaxWidth().clip(Round.hero).background(c.festivalBg)
+    if (largeText) Column(
+        panel.padding(horizontal = 18.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Kabu(KabuPose.FESTIVAL, 110.dp)
+        FestivalHeroText(
+            "", "Which festivals shall I watch for?", "Switch on the ones you want a reminder about.", Modifier.fillMaxWidth(),
+        )
+    } else Row(panel.padding(start = 18.dp, top = 16.dp, end = 8.dp), verticalAlignment = Alignment.Bottom) {
+        FestivalHeroText(
+            "", "Which festivals shall I watch for?", "Switch on the ones you want a reminder about.",
+            Modifier.weight(1f).padding(bottom = 18.dp),
+        )
+        Kabu(KabuPose.FESTIVAL, 150.dp)
+    }
+}
+
+@Composable
+private fun FestivalRow(f: Festival, next: LocalDate?, on: Boolean, now: LocalDate, onChange: (Boolean) -> Unit) {
+    val c = theme.c
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 68.dp).toggleable(value = on, role = Role.Switch, onValueChange = onChange)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Stamp(
+            text = next?.dayOfMonth?.toString() ?: "?",
+            color = if (on) c.festival else c.muted,
+            caption = next?.let { MONTHS[it.monthValue - 1].take(3) },
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                f.name, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, color = c.ink,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            Text(festivalLine(next, now, f.approximate), fontSize = 15.sp, lineHeight = 20.sp, color = c.muted)
+        }
+        PaperSwitch(on, null)
+    }
 }
 
 /** "today", "yesterday" or "on 3 October". */

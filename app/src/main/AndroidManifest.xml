@@ -4,7 +4,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <!-- Memora's core job is on-time reminders, so it uses the auto-granted exact alarm permission. -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- "Alarm" reminders open a full-screen alarm over the lock screen. -->
@@ -37,6 +36,7 @@
     <application
         android:name=".MemoraApp"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:label="${appLabel}"

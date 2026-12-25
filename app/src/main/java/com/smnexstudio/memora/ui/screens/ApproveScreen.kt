@@ -3,6 +3,11 @@ package com.smnexstudio.memora.ui.screens
 import com.smnexstudio.memora.data.Prefs
 import android.graphics.Bitmap
 import android.widget.Toast
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,11 +25,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -45,15 +47,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import com.smnexstudio.memora.ui.ScriptFont
-import com.smnexstudio.memora.ui.Handwriting
-import com.smnexstudio.memora.ui.Stamp
-import com.smnexstudio.memora.ui.stampText
 import com.smnexstudio.memora.logic.shortDate
 import com.smnexstudio.memora.logic.milestone
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
@@ -67,7 +64,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -92,11 +88,18 @@ import com.smnexstudio.memora.logic.today
 import com.smnexstudio.memora.logic.yearsOn
 import com.smnexstudio.memora.platform.Send
 import com.smnexstudio.memora.reminders.Reminders
+import com.smnexstudio.memora.ui.BottomBar
+import com.smnexstudio.memora.ui.Kabu
+import com.smnexstudio.memora.ui.KabuPose
+import com.smnexstudio.memora.ui.calmFor
+import com.smnexstudio.memora.ui.Route
+import com.smnexstudio.memora.ui.ScreenHeader
+import com.smnexstudio.memora.ui.Cloud
+import com.smnexstudio.memora.ui.clouds
 import com.smnexstudio.memora.ui.DisplayFont
 import com.smnexstudio.memora.ui.Ic
-import com.smnexstudio.memora.ui.IconTap
 import com.smnexstudio.memora.ui.LineIcon
-import com.smnexstudio.memora.ui.LinedField
+import com.smnexstudio.memora.ui.NoteField
 import com.smnexstudio.memora.ui.LinkText
 import com.smnexstudio.memora.ui.Look
 import com.smnexstudio.memora.ui.PaperCard
@@ -105,9 +108,8 @@ import com.smnexstudio.memora.ui.ReadyWishesSheet
 import com.smnexstudio.memora.ui.RubberStamp
 import com.smnexstudio.memora.ui.SectionTitle
 import com.smnexstudio.memora.ui.ToggleChip
-import com.smnexstudio.memora.ui.UnderlineField
-import com.smnexstudio.memora.ui.WorkSans
-import com.smnexstudio.memora.ui.dashedBorder
+import com.smnexstudio.memora.ui.LabelField
+import com.smnexstudio.memora.ui.BodyFont
 import com.smnexstudio.memora.ui.paper
 import com.smnexstudio.memora.ui.theme
 import com.smnexstudio.memora.widget.NextEventsWidget
@@ -115,14 +117,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
-
-private val WHATSAPP_GREEN = Color(0xFF1E7A4C)
+import com.smnexstudio.memora.ui.outline
+import com.smnexstudio.memora.ui.FitRow
+import com.smnexstudio.memora.ui.choice
+import com.smnexstudio.memora.ui.Round
 
 private fun firstName(e: MemoraEvent) = e.name.trim().split(Regex("\\s+|&")).firstOrNull()?.ifBlank { null } ?: e.name
 
 /** Review and send: first how (WhatsApp, email, SMS), then as a postcard picture or plain text. */
 @Composable
-fun ApproveScreen(id: Long, initialChannel: String?, year: Int?, belated: Boolean, onBack: () -> Unit) {
+fun ApproveScreen(id: Long, initialChannel: String?, year: Int?, belated: Boolean, onBack: () -> Unit, onSent: (Route.Sent) -> Unit) {
     val context = LocalContext.current
     val e = remember(id) { Repo.getEvent(id) }
     if (e == null) {
@@ -138,17 +142,16 @@ fun ApproveScreen(id: Long, initialChannel: String?, year: Int?, belated: Boolea
 
     val ch = Channel.from(channel)
     if (ch == null) ChooseHow(e, date, onPick = { channel = it.id }, onClose = onBack)
-    else Composer(e, ch, date, belated, onChange = { channel = null }, onBack = onBack)
+    else Composer(e, ch, date, belated, onChange = { channel = null }, onBack = onBack, onSent = onSent)
 }
 
 // ---- 1 · How should it reach them? ----
 
-/** An envelope addressed to the person, then the ways to send it as stamp tiles. */
+/** Who it's for, then the ways to send it, one row each. */
 @Composable
 private fun ChooseHow(e: MemoraEvent, date: LocalDate, onPick: (Channel) -> Unit, onClose: () -> Unit) {
-    val t = theme
-    val c = t.c
-    val first = firstName(e)
+    val c = theme.c
+    val who = displayName(e.name)
     val lastUsed = remember(e.id) { Repo.listHistory(e.id).firstOrNull { it.channel != "skipped" }?.let { h -> Channel.from(h.channel)?.let { it to h.year } } }
     var always by rememberSaveable { mutableStateOf(e.sendVia != null) }
     var picked by rememberSaveable {
@@ -166,153 +169,78 @@ private fun ChooseHow(e: MemoraEvent, date: LocalDate, onPick: (Channel) -> Unit
     }
     val detail = "${eventLabel(e)} $whenText" + (milestone(e, date)?.let { ", $it" } ?: "")
 
-    Column(Modifier.fillMaxSize().background(c.ground)) {
-        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconTap(Ic.CLOSE, "Close", onClose)
-            Text(
-                "Post it to $first", Modifier.padding(start = 4.dp),
-                fontFamily = DisplayFont, fontStyle = FontStyle.Italic, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, color = c.ink,
-            )
-        }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            Envelope(e, date, detail, Modifier.padding(start = 4.dp, end = 4.dp, top = 16.dp))
-
-            Text(
-                "Send it by", Modifier.padding(start = 4.dp, top = 28.dp, bottom = 12.dp),
-                fontFamily = DisplayFont, fontStyle = FontStyle.Italic, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, color = c.ink,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                listOf(
-                    Triple(Channel.WHATSAPP, Ic.CHAT, "Postcard or text"),
-                    Triple(Channel.EMAIL, Ic.MAIL, "Postcard or text"),
-                    Triple(Channel.SMS, Ic.SMS, "Text only"),
-                ).forEach { (ch, icon, sub) ->
-                    val (bg, fg) = when (ch) {
-                        Channel.WHATSAPP -> WHATSAPP_GREEN to Color.White
-                        Channel.EMAIL -> c.stamp to c.onStamp
-                        Channel.SMS -> c.ink to c.onInk
-                    }
-                    ChannelTile(
-                        ch.label, sub, icon, bg, fg, selected = choice == ch,
-                        usedIn = lastUsed?.takeIf { it.first == ch }?.second,
-                        modifier = Modifier.weight(1f),
-                    ) { picked = ch.id }
-                }
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader("Post it to $who", onClose, close = true)
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Box(
+                Modifier.fillMaxWidth().clip(Round.hero).background(c.sky).clouds(c.cloud, Cloud(-0.06f, 22.dp, 1.1f), Cloud(0.76f, 28.dp, 1.1f)).padding(top = 16.dp),
+                contentAlignment = Alignment.BottomCenter,
+            ) { Kabu(KabuPose.READY.calmFor(e.type), if (LocalDensity.current.fontScale > 1.3f) 130.dp else 180.dp) }
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    e.name, fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, lineHeight = 33.sp,
+                    color = c.ink, textAlign = TextAlign.Center,
+                )
+                Text(detail, fontSize = 16.sp, lineHeight = 21.sp, color = c.muted, textAlign = TextAlign.Center)
+            }
+            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Way(Channel.WHATSAPP, Ic.CHAT, "Postcard or text", c.ok, c.onOk, choice, lastUsed) { picked = it.id }
+                Way(Channel.EMAIL, Ic.MAIL, "Postcard or text", c.stamp, c.onStamp, choice, lastUsed) { picked = it.id }
+                Way(Channel.SMS, Ic.SMS, "Text only", c.ink, c.onInk, choice, lastUsed) { picked = it.id }
             }
             Text(
                 when (choice) {
-                    Channel.WHATSAPP -> e.phone?.let { "Goes to $it on WhatsApp" } ?: "No number saved: you’ll pick the chat in WhatsApp"
-                    Channel.EMAIL -> e.email?.let { "Goes to $it by email" } ?: "No email saved: you’ll type the address next"
-                    Channel.SMS -> e.phone?.let { "Goes to $it by SMS" } ?: "No number saved: you’ll type it next"
+                    Channel.WHATSAPP -> e.phone?.let { "Goes to $it on WhatsApp." } ?: "No number saved. You’ll pick the chat in WhatsApp."
+                    Channel.EMAIL -> e.email?.let { "Goes to $it by email." } ?: "No email saved. You’ll type the address next."
+                    Channel.SMS -> e.phone?.let { "Goes to $it by SMS." } ?: "No number saved. You’ll type it next."
                 },
-                Modifier.padding(start = 4.dp, end = 4.dp, top = 14.dp, bottom = 16.dp), fontSize = 14.sp, color = c.muted,
+                fontSize = 15.sp, lineHeight = 20.sp, color = c.muted,
             )
-        }
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(role = Role.Checkbox) { always = !always },
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(always, role = Role.Checkbox) { always = it },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Checkbox(always, null, colors = CheckboxDefaults.colors(checkedColor = c.ink, checkmarkColor = c.onInk))
-                Text("Always use this for $first", fontSize = 14.sp, color = c.ink)
+                Checkbox(always, null, colors = CheckboxDefaults.colors(checkedColor = c.ok, checkmarkColor = c.onOk))
+                Text("Always use this for $who", fontSize = 16.sp, lineHeight = 21.sp, color = c.ink)
             }
+        }
+        BottomBar {
             PostButton("Continue", {
                 Repo.setSendVia(e.id, if (always) choice.id else null)
                 onPick(choice)
-            }, Modifier.fillMaxWidth(), look = Look.STAMP, height = 54.dp, fontSize = 16)
+            }, Modifier.fillMaxWidth())
         }
     }
 }
 
-/** An airmail envelope: striped edge, the person's stamp, a postmark and the address. */
+/** One way to send, as a row, with a note on the one used last time. */
 @Composable
-private fun Envelope(e: MemoraEvent, date: LocalDate, detail: String, modifier: Modifier = Modifier) {
-    val t = theme
-    val c = t.c
-    val red = c.stamp
-    val navy = c.ink
-    val paperColor = c.paper
-    Box(
-        modifier.fillMaxWidth().height(200.dp).rotate(if (theme.board) 0f else -1.5f)
-            .drawBehind {
-                drawRect(c.shadow, topLeft = Offset(0f, 2.dp.toPx()), size = size)
-                drawRect(paperColor)
-                // Airmail stripes along the edge, under the inner paper.
-                val band = 26.dp.toPx()
-                var x = -size.height
-                var i = 0
-                clipRect {
-                    while (x < size.width + size.height) {
-                        val color = if (i % 2 == 0) red else navy
-                        drawLine(color, Offset(x, size.height), Offset(x + size.height, 0f), strokeWidth = 9.dp.toPx())
-                        x += band; i++
-                    }
-                }
-            }
-            .padding(10.dp)
-            .background(paperColor)
-            .padding(16.dp),
-    ) {
-        Stamp(stampText(e, date), t.type(e.type), Modifier.align(Alignment.TopEnd), filled = true, width = 54.dp, height = 64.dp, fontSize = 22)
-        val pm = today()
-        Box(
-            Modifier.align(Alignment.TopEnd).padding(top = 38.dp, end = 38.dp).size(56.dp).rotate(if (theme.board) 0f else -14f)
-                .border(2.dp, navy.copy(alpha = 0.4f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                "${pm.dayOfMonth} ${MONTHS[pm.monthValue - 1].take(3).uppercase()}\n${pm.year}",
-                fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, color = navy.copy(alpha = 0.6f),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
-        }
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.72f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("To", fontFamily = DisplayFont, fontStyle = FontStyle.Italic, fontSize = 14.sp, color = c.muted)
-            Handwriting(e.name, size = 32, bold = true, lineHeight = 34)
-            Box(Modifier.fillMaxWidth().height(1.dp).background(navy))
-            Text(detail, fontSize = 13.sp, color = c.muted, maxLines = 1)
-        }
-    }
-}
-
-/** One way to send, as a stamp-like tile. */
-@Composable
-private fun ChannelTile(
-    title: String,
-    sub: String,
-    icon: Ic,
-    bg: Color,
-    fg: Color,
-    selected: Boolean,
-    usedIn: Int?,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
+private fun Way(ch: Channel, icon: Ic, sub: String, bg: Color, fg: Color, choice: Channel, lastUsed: Pair<Channel, Int>?, onPick: (Channel) -> Unit) {
     val c = theme.c
-    Box(modifier) {
-        Column(
-            Modifier.fillMaxWidth().height(132.dp)
-                .then(if (selected) Modifier.background(c.stampSoft).dashedBorder(c.stamp, 2.5.dp) else Modifier.paper(c.paper, c.shadow).dashedBorder(c.faint, 1.5.dp))
-                .clickable(role = Role.RadioButton, onClick = onClick).semantics { this.selected = selected }
-                .padding(6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-        ) {
-            Box(Modifier.size(48.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) { LineIcon(icon, fg, size = 22) }
-            Text(title, fontWeight = FontWeight.Bold, color = c.ink)
-            Text(sub, fontSize = 11.sp, color = c.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    val on = ch == choice
+    val used = lastUsed?.takeIf { it.first == ch }?.second?.let { y -> when (today().year - y) { 0 -> "This year"; 1 -> "Last year"; else -> "$y" } }
+    val largeText = LocalDensity.current.fontScale > 1.3f
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 76.dp).choice(on, c).selectable(on, role = Role.RadioButton) { onPick(ch) }.padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(Modifier.size(46.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) { LineIcon(icon, fg, size = 22) }
+        Column(Modifier.weight(1f)) {
+            Text(ch.label, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, color = c.ink)
+            Text(sub, fontSize = 15.sp, lineHeight = 20.sp, color = c.muted)
+            if (largeText && used != null) RubberStamp(used, c.ok, Modifier.padding(top = 4.dp))
         }
-        if (usedIn != null) RubberStamp(
-            if (usedIn == today().year) "This year" else if (usedIn == today().year - 1) "Last year" else "$usedIn",
-            c.ok, Modifier.align(Alignment.TopCenter).offset(y = (-10).dp).background(c.paper), tilt = -4f, fontSize = 10,
-        )
+        if (!largeText && used != null) RubberStamp(used, c.ok)
     }
 }
 
 // ---- 2 · Write it and send ----
 
 @Composable
-private fun Composer(e: MemoraEvent, channel: Channel, date: LocalDate, belated: Boolean, onChange: () -> Unit, onBack: () -> Unit) {
+private fun Composer(e: MemoraEvent, channel: Channel, date: LocalDate, belated: Boolean, onChange: () -> Unit, onBack: () -> Unit, onSent: (Route.Sent) -> Unit) {
     val t = theme
     val c = t.c
     val context = LocalContext.current
@@ -346,7 +274,13 @@ private fun Composer(e: MemoraEvent, channel: Channel, date: LocalDate, belated:
     var shortPublic by rememberSaveable { mutableStateOf(true) }
     var emailTo by rememberSaveable { mutableStateOf(e.email ?: "") }
     var subject by rememberSaveable {
-        mutableStateOf(if (belated) "Belated ${eventLabel(e).lowercase()} wishes, $first" else "A ${eventLabel(e).lowercase()} card for you, $first")
+        mutableStateOf(
+            when {
+                e.type == EventType.OTHER -> "A card for you, $first"
+                belated -> "Belated ${eventLabel(e).lowercase()} wishes, $first"
+                else -> "A ${eventLabel(e).lowercase()} card for you, $first"
+            },
+        )
     }
     var phoneTo by rememberSaveable { mutableStateOf(e.phone ?: "") }
     val cardShape = CardShape.from(shape)
@@ -384,7 +318,7 @@ private fun Composer(e: MemoraEvent, channel: Channel, date: LocalDate, belated:
     }
 
     fun done(msg: String) {
-        Repo.markSent(e.id, date.year, channel.id, msg)
+        val mark = Repo.markSent(e.id, date.year, channel.id, msg)
         NextEventsWidget.updateAll(context)
         Prefs.sendMode(channel).set(if (postcard) "postcard" else "text")
         if (postcard) {
@@ -392,7 +326,7 @@ private fun Composer(e: MemoraEvent, channel: Channel, date: LocalDate, belated:
             if (channel == Channel.WHATSAPP) Prefs.cardShape.set(shape)
             Prefs.saveCards.set(saveCopy)
         }
-        onBack()
+        onSent(Route.Sent.of(mark, date.year))
     }
 
     fun send() {
@@ -429,81 +363,54 @@ private fun Composer(e: MemoraEvent, channel: Channel, date: LocalDate, belated:
     }
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        // Header
-        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconTap(Ic.BACK, "Back", onBack)
-            Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                Text(
-                    if (isStatus) "Status picture" else if (postcard) "A card for $first" else "A wish for $first",
-                    fontFamily = DisplayFont, fontStyle = FontStyle.Italic, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, color = c.ink,
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        when (channel) { Channel.WHATSAPP -> "Sending on WhatsApp"; Channel.EMAIL -> "Sending by email"; Channel.SMS -> "Sending by SMS" } + " · ",
-                        fontSize = 13.sp, color = c.muted,
-                    )
-                    Text(
-                        "Change", Modifier.clickable(role = Role.Button) { Repo.setSendVia(e.id, null); onChange() },
-                        fontSize = 13.sp, fontWeight = FontWeight.Bold, color = c.ink, style = TextStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline),
-                    )
-                }
-            }
-        }
+        ScreenHeader(if (isStatus) "Status picture" else if (postcard) "A card for ${displayName(e.name)}" else "A wish for ${displayName(e.name)}", onBack)
 
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (canPostcard) Segmented(
-                left = (if (channel == Channel.EMAIL) "Email" else "WhatsApp") + " postcard", leftIcon = Ic.POSTCARD,
-                right = (if (channel == Channel.EMAIL) "Email" else "WhatsApp") + " text only", rightIcon = Ic.LINES,
-                leftOn = postcard, onChange = { postcard = it },
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    when (channel) { Channel.WHATSAPP -> "Sending on WhatsApp"; Channel.EMAIL -> "Sending by email"; Channel.SMS -> "Sending by SMS" },
+                    Modifier.weight(1f), fontSize = 15.sp, lineHeight = 20.sp, color = c.muted,
+                )
+                LinkText("Change", { Repo.setSendVia(e.id, null); onChange() })
+            }
+            if (canPostcard) Segmented(postcard) { postcard = it }
 
             if (postcard) {
-                if (channel == Channel.WHATSAPP) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionTitle("Picture shape", italic = false, size = 17)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CardShape.entries.forEach { s -> ShapeTile(s, shape == s.id, Modifier.weight(1f)) { shape = s.id } }
-                    }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionTitle("Design", italic = false, size = 17)
-                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        designs.forEach { d -> DesignSwatch(d, design == d.id, yearsOn(e, date)) { design = d.id } }
-                    }
-                }
                 // The picture itself
                 Box(
                     // Narrow the tall shapes first, then size the box to the picture, so there's no empty band.
                     Modifier.fillMaxWidth()
                         .let { if (cardShape != CardShape.SQUARE && CardDesign.from(design).letter || cardShape == CardShape.STATUS) it.padding(horizontal = 40.dp) else it }
                         .aspectRatio(Cards.size(CardDesign.from(design), cardShape).let { (w, h) -> w.toFloat() / h })
-                        .rotate(if (cardShape == CardShape.SQUARE && !theme.board) -0.8f else 0f).paper(c.paper, c.shadow),
+                        .clip(Round.field).background(c.paper),
                     contentAlignment = Alignment.Center,
                 ) {
                     card?.let { Image(it.asImageBitmap(), "Card preview", Modifier.fillMaxSize()) } ?: CircularProgressIndicator(color = c.stamp)
                 }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionTitle("Design")
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        designs.forEach { d -> DesignSwatch(d, design == d.id, yearsOn(e, date)) { design = d.id } }
+                    }
+                }
+                if (channel == Channel.WHATSAPP) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionTitle("Picture shape")
+                    FitRow(CardShape.entries.map { it.label }, SHAPE_LABEL, side = 6.dp) { i, modifier, stacked ->
+                        val s = CardShape.entries[i]
+                        ShapeTile(s, shape == s.id, stacked, modifier) { shape = s.id }
+                    }
+                }
             } else TextPreview(channel, if (channel == Channel.EMAIL) emailTo else phoneTo, subject, message)
-
-            // The greeting on the card
-            if (postcard) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SectionTitle("Greeting", Modifier.weight(1f), italic = false, size = 17)
-                    if (headline != defaultHeadline || toLine != defaultToLine) LinkText("Reset", { headline = defaultHeadline; toLine = defaultToLine })
-                }
-                PaperCard(padding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), gap = 12.dp) {
-                    UnderlineField("Heading", headline, { headline = it.take(40) }, placeholder = defaultHeadline, strong = true)
-                    UnderlineField("Under it", toLine, { toLine = it.take(40) }, placeholder = defaultToLine)
-                }
-            }
 
             // Message
             if (!isStatus || !shortPublic) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SectionTitle(
                         if (!postcard) "Message" else if (CardDesign.from(design).letter) "Message on the card" else "Message on the back",
-                        Modifier.weight(1f), italic = false, size = 17,
+                        Modifier.weight(1f),
                     )
                     LinkText("More wishes", { showWishes = true })
                 }
@@ -512,9 +419,9 @@ private fun Composer(e: MemoraEvent, channel: Channel, date: LocalDate, belated:
                     Tone.entries.forEach { t2 -> ToggleChip(t2.label, tone == t2.id, { choose(t2) }) }
                 }
                 if (postcard) PaperCard(padding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
-                    LinedField(message, { message = it }, label = "Message", fontSize = 24, lineHeight = 30, minLines = 3)
+                    NoteField(message, { message = it }, label = "Message", handwritten = true, minLines = 3)
                 } else TextArea(message, { message = it }, "Message")
-                if (postcard && signature.isBlank()) Text("Add your name in Settings to sign your cards.", fontSize = 13.sp, color = c.muted)
+                if (postcard && signature.isBlank()) Text("Add your name in Settings to sign your cards.", fontSize = 14.sp, lineHeight = 19.sp, color = c.muted)
             }
 
             if (isStatus) PaperCard(padding = PaddingValues(horizontal = 16.dp, vertical = 2.dp), gap = 0.dp) {
@@ -524,27 +431,39 @@ private fun Composer(e: MemoraEvent, channel: Channel, date: LocalDate, belated:
                 com.smnexstudio.memora.ui.SwitchRow("Shorter public message", "Your private wish stays in the chat card", shortPublic, { shortPublic = it })
             }
 
+            // The greeting on the card
+            if (postcard) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SectionTitle("Greeting", Modifier.weight(1f))
+                    if (headline != defaultHeadline || toLine != defaultToLine) LinkText("Reset", { headline = defaultHeadline; toLine = defaultToLine })
+                }
+                PaperCard(padding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), gap = 12.dp) {
+                    LabelField("Heading", headline, { headline = it.take(40) }, placeholder = defaultHeadline)
+                    LabelField("Under it", toLine, { toLine = it.take(40) }, placeholder = defaultToLine)
+                }
+            }
+
             // Who it goes to
             PaperCard(padding = PaddingValues(horizontal = 16.dp, vertical = 14.dp), gap = 12.dp) {
                 when (channel) {
                     Channel.EMAIL -> {
-                        SectionTitle("Email details", italic = false, size = 17)
-                        UnderlineField("To", emailTo, { emailTo = it }, placeholder = "name@example.com", keyboardType = KeyboardType.Email)
-                        UnderlineField("Subject", subject, { subject = it })
-                        if (postcard) Text("The card goes as a picture attached to the email, with your wish typed below it.", fontSize = 13.sp, color = c.muted)
+                        SectionTitle("Email details")
+                        LabelField("To", emailTo, { emailTo = it }, placeholder = "name@example.com", keyboardType = KeyboardType.Email)
+                        LabelField("Subject", subject, { subject = it })
+                        if (postcard) Text("The card goes as a picture attached to the email, with your wish typed below it.", fontSize = 14.sp, lineHeight = 19.sp, color = c.muted)
                     }
                     Channel.WHATSAPP -> {
                         if (!isStatus) {
                             Row(verticalAlignment = Alignment.Bottom) {
-                                UnderlineField("To", phoneTo, { phoneTo = it }, Modifier.weight(1f), placeholder = "Pick the chat in WhatsApp", keyboardType = KeyboardType.Phone)
+                                LabelField("To", phoneTo, { phoneTo = it }, Modifier.weight(1f), placeholder = "Pick the chat in WhatsApp", keyboardType = KeyboardType.Phone)
                                 val installed = remember { Send.whatsAppPackage(context) != null }
                                 Text(
                                     if (installed) "WhatsApp ready" else "WhatsApp not installed", Modifier.padding(start = 8.dp, bottom = 12.dp),
-                                    fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (installed) c.ok else c.stamp,
+                                    fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (installed) c.ok else c.stamp,
                                 )
                             }
                             if (postcard) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("Caption under the picture", fontFamily = DisplayFont, fontStyle = FontStyle.Italic, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = c.ink)
+                                Text("Caption under the picture", fontFamily = DisplayFont, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = c.ink)
                                 TextArea(caption, { caption = it }, "Caption", minLines = 2)
                             }
                         } else Text("WhatsApp will ask where to share it. Pick My status at the top.", fontSize = 14.sp, color = c.muted)
@@ -552,15 +471,29 @@ private fun Composer(e: MemoraEvent, channel: Channel, date: LocalDate, belated:
                             Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(role = Role.Checkbox) { saveCopy = !saveCopy },
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Checkbox(saveCopy, null, colors = CheckboxDefaults.colors(checkedColor = c.ink, checkmarkColor = c.onInk))
+                            Checkbox(saveCopy, null, colors = CheckboxDefaults.colors(checkedColor = c.ok, checkmarkColor = c.onOk))
                             Column {
                                 Text("Save the picture to my gallery", fontSize = 14.sp, color = c.ink)
-                                Text("Apps with photo access can see pictures in your gallery.", fontSize = 12.sp, color = c.muted)
+                                Text("Apps with photo access can see pictures in your gallery.", fontSize = 14.sp, lineHeight = 19.sp, color = c.muted)
                             }
                         }
                     }
-                    Channel.SMS -> UnderlineField("To", phoneTo, { phoneTo = it }, placeholder = "+91 98450 12345", keyboardType = KeyboardType.Phone)
+                    Channel.SMS -> LabelField("To", phoneTo, { phoneTo = it }, placeholder = "+91 98450 12345", keyboardType = KeyboardType.Phone)
                 }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Kabu(KabuPose.PERCH, 64.dp)
+                Text(
+                    when {
+                        isStatus -> "WhatsApp opens with the picture. Choose My status, then post."
+                        channel == Channel.WHATSAPP && postcard -> if (phoneTo.isBlank()) "WhatsApp opens with the card. Pick the chat, then tap send." else "WhatsApp opens the chat with the card ready. You tap send."
+                        channel == Channel.WHATSAPP -> "The chat opens with the message typed in. You tap send."
+                        channel == Channel.EMAIL -> "Your email app opens with everything filled in. You tap send."
+                        else -> "Messages opens with the text typed in. You tap send."
+                    },
+                    Modifier.weight(1f), fontSize = 15.sp, lineHeight = 20.sp, color = c.muted,
+                )
             }
 
             if (daysUntil(date) == 0 && !belated) LinkText("Remind me in ${Reminders.SNOOZE_HOURS} hours instead", {
@@ -568,45 +501,23 @@ private fun Composer(e: MemoraEvent, channel: Channel, date: LocalDate, belated:
                 Toast.makeText(context, "We’ll remind you again in ${Reminders.SNOOZE_HOURS} hours", Toast.LENGTH_SHORT).show()
                 onBack()
             })
+            LinkText(if (belated) "Don’t send, it’s fine" else "Skip this year", {
+                Repo.markSent(e.id, date.year, "skipped", null)
+                NextEventsWidget.updateAll(context)
+                onBack()
+            })
         }
 
-        // Send
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                val label = when {
-                    isStatus -> "Post to WhatsApp Status"
-                    channel == Channel.WHATSAPP -> "Open WhatsApp to send"
-                    channel == Channel.EMAIL && postcard -> "Send card by email"
-                    channel == Channel.EMAIL -> "Open email app to send"
-                    else -> "Open Messages to send"
-                }
-                val greenLook = channel == Channel.WHATSAPP
-                Box(Modifier.weight(1f)) {
-                    if (greenLook) Row(
-                        Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(4.dp)).background(if (isStatus) Color(0xFFF2A93B) else WHATSAPP_GREEN)
-                            .clickable(role = Role.Button, onClick = ::send),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                    ) {
-                        val fg = if (isStatus) Color(0xFF3A2600) else Color.White
-                        LineIcon(Ic.CHAT, fg, size = 20)
-                        Text(label, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = fg)
-                    } else PostButton(label, ::send, Modifier.fillMaxWidth(), look = Look.STAMP, height = 54.dp, fontSize = 16)
-                }
-                PostButton(if (belated) "Don’t send" else "Skip", {
-                    Repo.markSent(e.id, date.year, "skipped", null)
-                    NextEventsWidget.updateAll(context)
-                    onBack()
-                }, look = Look.GHOST, height = 54.dp)
-            }
-            Text(
+        BottomBar {
+            PostButton(
                 when {
-                    isStatus -> "WhatsApp opens with the picture. Choose My status, then post."
-                    channel == Channel.WHATSAPP && postcard -> if (phoneTo.isBlank()) "WhatsApp opens with the card. Pick the chat, then tap send." else "WhatsApp opens their chat with the card ready. You tap send."
-                    channel == Channel.WHATSAPP -> "Their chat opens with the message typed in. You tap send."
-                    channel == Channel.EMAIL -> "Your email app opens with everything filled in. You tap send."
-                    else -> "Messages opens with the text typed in. You tap send."
+                    isStatus -> "Open WhatsApp Status"
+                    channel == Channel.WHATSAPP -> "Open WhatsApp"
+                    channel == Channel.EMAIL -> "Open email"
+                    else -> "Open Messages"
                 },
-                Modifier.fillMaxWidth(), fontSize = 13.sp, color = c.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                ::send, Modifier.fillMaxWidth(), look = if (channel == Channel.WHATSAPP) Look.SEND else Look.MAIN,
+                icon = when (channel) { Channel.WHATSAPP -> Ic.CHAT; Channel.EMAIL -> Ic.MAIL; Channel.SMS -> Ic.SMS },
             )
         }
     }
@@ -626,59 +537,59 @@ private fun stampArgb(e: MemoraEvent) = when (e.type) {
 private fun headlineFor(e: MemoraEvent, belated: Boolean) = when (e.type) {
     EventType.BIRTHDAY -> if (belated) "Belated Birthday" else "Happy Birthday"
     EventType.ANNIVERSARY -> if (belated) "Belated Anniversary" else "Happy Anniversary"
-    EventType.OTHER -> e.title?.ifBlank { null } ?: "Best Wishes"
+    EventType.OTHER -> e.title?.ifBlank { null } ?: "Thinking of You"
 }
 
 private fun captionFor(e: MemoraEvent, first: String, belated: Boolean) = when (e.type) {
     EventType.BIRTHDAY -> if (belated) "Happy belated birthday $first! Made you a little card" else "Happy birthday $first! Made you a little card"
     EventType.ANNIVERSARY -> "Happy anniversary! Made you a little card"
-    EventType.OTHER -> "Made you a little card, $first"
+    EventType.OTHER -> "A card for you, $first"
 }
 
 /** What strangers on your Status see instead of the private wish. */
 private fun publicLine(e: MemoraEvent, first: String) = when (e.type) {
     EventType.BIRTHDAY -> "Wishing you the happiest year, $first!"
     EventType.ANNIVERSARY -> "Here’s to many more happy years together!"
-    EventType.OTHER -> "Congratulations and all the best, $first!"
+    EventType.OTHER -> "Thinking of you today, $first."
 }
 
 // ---- Pieces ----
 
+/** Postcard or plain text, as one switch. */
 @Composable
-private fun Segmented(left: String, leftIcon: Ic, right: String, rightIcon: Ic, leftOn: Boolean, onChange: (Boolean) -> Unit) {
+private fun Segmented(postcard: Boolean, onChange: (Boolean) -> Unit) {
     val c = theme.c
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(c.paperAlt).border(1.5.dp, c.ink, RoundedCornerShape(4.dp)).padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        listOf(Triple(left, leftIcon, true), Triple(right, rightIcon, false)).forEach { (label, icon, isLeft) ->
-            val on = leftOn == isLeft
-            Row(
-                Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(3.dp)).background(if (on) c.ink else Color.Transparent)
-                    .clickable(role = Role.RadioButton) { onChange(isLeft) }.semantics { selected = on },
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            ) {
-                LineIcon(icon, if (on) c.onInk else c.ink, size = 18)
-                Text(label, fontSize = 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, color = if (on) c.onInk else c.ink, maxLines = 1)
-            }
+    val sides = listOf("Postcard" to true, "Text only" to false)
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.sky).padding(4.dp)) {
+        FitRow(sides.map { it.first }, SEGMENT, side = 8.dp, gap = 4.dp) { i, modifier, _ ->
+            val (label, card) = sides[i]
+            val on = postcard == card
+            Box(
+                modifier.heightIn(min = 48.dp).clip(Round.pill).background(if (on) c.paper else Color.Transparent)
+                    .clickable(role = Role.RadioButton) { onChange(card) }.semantics { selected = on },
+                contentAlignment = Alignment.Center,
+            ) { Text(label, style = SEGMENT, color = c.ink) }
         }
     }
 }
 
+private val SEGMENT = TextStyle(fontFamily = BodyFont, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
+private val SHAPE_LABEL = TextStyle(fontFamily = BodyFont, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
+
 @Composable
-private fun ShapeTile(s: CardShape, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun ShapeTile(s: CardShape, on: Boolean, stacked: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = theme.c
-    Column(
-        modifier.height(70.dp).clip(RoundedCornerShape(4.dp))
-            .then(if (on) Modifier.background(c.stampSoft).dashedBorder(c.stamp, 2.dp, radius = 4.dp) else Modifier.border(1.5.dp, c.shadow, RoundedCornerShape(4.dp)))
-            .clickable(role = Role.RadioButton, onClick = onClick).semantics { selected = on },
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
-    ) {
-        val color = if (on) c.stampDeep else c.ink
-        val (w, h) = when (s) { CardShape.SQUARE -> 24 to 24; CardShape.POSTCARD -> 32 to 21; CardShape.STATUS -> 16 to 28 }
-        Box(Modifier.size(w.dp, h.dp).border(2.dp, color))
-        Text(s.label, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, color = color)
+    val color = if (on) c.stampDeep else c.ink
+    val (w, h) = when (s) { CardShape.SQUARE -> 24 to 24; CardShape.POSTCARD -> 32 to 21; CardShape.STATUS -> 16 to 28 }
+    val tile = modifier.heightIn(min = if (stacked) 56.dp else 76.dp).choice(on, c)
+        .clickable(role = Role.RadioButton, onClick = onClick).semantics { selected = on }
+    val shape: @Composable () -> Unit = {
+        // The same width for every shape, so stacked labels line up.
+        Box(Modifier.size(32.dp, 28.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(w.dp, h.dp).border(2.dp, color, RoundedCornerShape(4.dp))) }
+        Text(s.label, style = SHAPE_LABEL, color = color)
     }
+    if (stacked) Row(tile.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { shape() }
+    else Column(tile, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) { shape() }
 }
 
 /** A small sample of a card design. */
@@ -686,15 +597,15 @@ private fun ShapeTile(s: CardShape, on: Boolean, modifier: Modifier, onClick: ()
 private fun DesignSwatch(d: CardDesign, on: Boolean, number: Int?, onClick: () -> Unit) {
     val c = theme.c
     Box(
-        Modifier.size(76.dp, 52.dp)
+        Modifier.size(64.dp)
             .then(if (on) Modifier.drawBehind {
                 val o = 4.dp.toPx()
-                drawRect(c.stamp, Offset(-o, -o), androidx.compose.ui.geometry.Size(size.width + 2 * o, size.height + 2 * o), style = androidx.compose.ui.graphics.drawscope.Stroke(2.5.dp.toPx()))
+                drawRoundRect(c.stamp, Offset(-o, -o), androidx.compose.ui.geometry.Size(size.width + 2 * o, size.height + 2 * o), androidx.compose.ui.geometry.CornerRadius(22.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(2.5.dp.toPx()))
             } else Modifier)
             .clickable(role = Role.RadioButton, onClick = onClick).semantics { selected = on; contentDescription = d.label },
     ) {
         // The pattern stays inside its box; only the selection outline sits outside it.
-        Box(Modifier.fillMaxSize().clipToBounds()) { Swatch(d, number) }
+        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp))) { Swatch(d, number) }
     }
 }
 
@@ -722,7 +633,7 @@ private fun BoxScope.Swatch(d: CardDesign, number: Int?) {
             Box(Modifier.size(20.dp).rotate(45f).border(2.dp, Color(0xFFE8B23A)), contentAlignment = Alignment.Center) { Box(Modifier.size(7.dp).background(Color(0xFFE8B23A))) }
         }
         CardDesign.BIG_NUMBER -> Box(Modifier.fillMaxSize().background(navy), contentAlignment = Alignment.Center) {
-            Text(number?.toString() ?: "M", fontFamily = DisplayFont, fontStyle = FontStyle.Italic, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, color = Color(0xFFFFFDF8))
+            Text(number?.toString() ?: "M", fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, color = Color(0xFFFFFDF8))
         }
         CardDesign.CONFETTI -> Box(Modifier.fillMaxSize().background(Color(0xFFFFFDF8)).drawBehind {
             val colors = listOf(red, navy, Color(0xFFF2A93B), Color(0xFF2E7060), Color(0xFF5B4E9A))
@@ -786,7 +697,7 @@ private fun QuietSwatch(ground: Color, ink: Color, rule: Color) {
 private fun TextPreview(channel: Channel, to: String, subject: String, message: String) {
     val c = theme.c
     if (channel == Channel.EMAIL) Column(
-        Modifier.fillMaxWidth().paper(Color.White, c.shadow).padding(16.dp),
+        Modifier.fillMaxWidth().paper(Color.White).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -797,7 +708,7 @@ private fun TextPreview(channel: Channel, to: String, subject: String, message: 
         Text(message, fontSize = 15.sp, lineHeight = 22.sp, color = Color(0xFF1F1F1F), fontFamily = FontFamily.SansSerif)
         Text("Plain text only. No card picture is attached.", fontSize = 12.sp, color = Color(0xFF5F6368))
     } else Column(
-        Modifier.fillMaxWidth().paper(if (channel == Channel.WHATSAPP) Color(0xFFEEF0EC) else Color(0xFFF1F3F4), c.shadow).padding(horizontal = 12.dp, vertical = 16.dp),
+        Modifier.fillMaxWidth().paper(if (channel == Channel.WHATSAPP) Color(0xFFEEF0EC) else Color(0xFFF1F3F4)).padding(horizontal = 12.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
@@ -821,8 +732,8 @@ private fun TextArea(value: String, onChange: (String) -> Unit, label: String, m
     val c = theme.c
     BasicTextField(
         value, onChange, minLines = minLines,
-        textStyle = TextStyle(fontFamily = WorkSans, fontSize = 15.sp, lineHeight = 22.sp, color = c.ink), cursorBrush = SolidColor(c.stamp),
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(c.paper).border(1.5.dp, c.faint, RoundedCornerShape(4.dp))
-            .padding(horizontal = 12.dp, vertical = 10.dp).semantics { contentDescription = label },
+        textStyle = TextStyle(fontFamily = BodyFont, fontSize = 15.sp, lineHeight = 22.sp, color = c.ink), cursorBrush = SolidColor(c.stamp),
+        modifier = Modifier.fillMaxWidth().clip(Round.field).background(c.paper).border(1.dp, c.faint, Round.field)
+            .padding(horizontal = 18.dp, vertical = 12.dp).semantics { contentDescription = label },
     )
 }

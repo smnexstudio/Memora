@@ -28,17 +28,26 @@ import androidx.core.content.ContextCompat
 class AlarmSound : Service() {
     private var player: MediaPlayer? = null
     private val handler = Handler(Looper.getMainLooper())
-    private val timeout = Runnable { stop(this) }
+    private var showing: Notification? = null
+    private val timeout = Runnable {
+        val ids = showing?.extras?.getLongArray(Reminders.EXTRA_EVENT_IDS)
+        val offsets = showing?.extras?.getIntArray(Reminders.EXTRA_OFFSETS)
+        if (ids?.any(::isSample) == true) return@Runnable stopAlarm(this, ids, offsets, snooze = false)
+        stop(this)
+        if (ids != null && offsets != null) leaveReminders(this, ids, offsets)
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val n = intent?.getParcelableExtra(EXTRA_NOTIFICATION, Notification::class.java) ?: run { stopSelf(); return START_NOT_STICKY }
+        showing = n
         startForeground(ALARM_NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED)
         // A second reminder joining a ringing alarm only updates the notification and the timeout.
         if (player == null) ring()
         handler.removeCallbacks(timeout)
-        handler.postDelayed(timeout, ALARM_RING_MINUTES * 60_000L)
+        val trying = n.extras.getLongArray(Reminders.EXTRA_EVENT_IDS)?.any(::isSample) == true
+        handler.postDelayed(timeout, if (trying) TRY_SECONDS * 1000 else ALARM_RING_MINUTES * 60_000L)
         return START_NOT_STICKY
     }
 
