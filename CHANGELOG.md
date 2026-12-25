@@ -2,7 +2,54 @@
 
 All notable changes to Memora are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.2.0] - 2026-12-25
+
+### Look and feel
+
+- One look now replaces the two themes, in light and dark. Choose System, Light or Dark in Settings → Look → Theme.
+- Kabu, a carrier pigeon with a red postal cap and a satchel, is Memora's mascot and appears in different poses across the app, the alarm, notifications and home screen widgets.
+- Home shows today's wish first, then the week strip and "Kabu's next stops". It also has a welcome for first launch and quiet states for days with nothing to send.
+- Settings is a short list with pages inside for reminders, cards and wishes, app lock and privacy, backup and restore, and updates.
+- The interface uses Baloo 2 for headings, Mukta for text and Caveat for the words of a wish.
+- Calendar, People, Person, event editing, Missed, Search, Festivals, Import, Reminder checks, Updates and Widget settings have the new look.
+- Choices, buttons and rows stack at large text sizes so labels stay whole.
+- The reminder time is picked on a clock face drawn to match the new look.
+- The calendar always shows the year beside the month.
+- "Delete event" is a red button.
+- While you type a name or phone number, matching contacts show above the keyboard instead of behind it.
+- Backups from older versions still restore; an old theme choice is ignored.
+- On first launch, Memora asks for the name or initials to sign your cards with. You can skip it and add it later in Settings.
+
+### Sending
+
+- After you open WhatsApp, Messages or your email app, an "Off it goes" screen marks the wish sent. If you didn't send it, "I didn't send it" puts it back as it was.
+- Choosing how to send and writing the wish have the new look. Card designs and picture shapes show as tiles, and the greeting is easy to change before sending.
+- "Other" events can be a remembrance as well as a graduation, so Memora no longer celebrates them: Kabu stays calm, "wish" becomes "message", and the ready-made messages are neutral. Messages already saved with an event stay as they are.
+
+### Reminders
+
+- The full-screen alarm has the new look and lists each reminder with its date when several ring together.
+- After you allow contacts in Android settings, "From contacts" shows them straight away when you come back.
+- Notifications show Kabu at the side. With names hidden they say only "You have a reminder".
+- Each person can have their own reminder time, and their own choice of notification, alarm or both.
+- "Try it" beside How to remind plays the reminder for a few seconds, so you know what it's like and that your phone lets it through.
+- An alarm rings only on the day itself; early reminders are notifications. Android's alarm icon shows during the last day before it rings.
+- Reminders missed while the phone was off arrive when it starts again, if the day hasn't passed.
+- "Remind in 2h" survives a restart.
+- An alarm nobody stops leaves a notification behind instead of disappearing.
+- Reminder checks has a fourth check, Long breaks: Android can pause an app that hasn't been opened for a few months, and this shows how to turn that off.
+- The home screen widgets have the new look. With app lock on they say how many events there are today and that names are hidden.
+
+### Privacy and security
+
+- App lock uses your phone's fingerprint, face or screen lock only; there is no separate Memora PIN to remember any more. A PIN set before is deleted. The phone needs a screen lock for it.
+- The lock screen has the new look.
+- Other apps can no longer steer which screen Memora opens on.
+- An alarm hides names if you lock the phone while it rings, and "Hide from screenshots" now covers the alarm too.
+- Leaving Memora while it asks for the lock no longer skips asking again later.
+- A wish for WhatsApp goes only to WhatsApp, never to a browser.
+- Android's phone-to-phone transfer leaves Memora out. Use Backup and restore to move to a new phone.
+- Damaged backup files are checked more closely before anything is restored.
 
 ## [1.1.0] - 2026-10-29
 

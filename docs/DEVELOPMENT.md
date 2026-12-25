@@ -36,49 +36,76 @@ and set `MEMORA_KEYSTORE_FILE`, `MEMORA_KEYSTORE_PASSWORD`, `MEMORA_KEY_ALIAS` a
 git tag v1.0.0 && git push origin v1.0.0
 ```
 
-Before tagging, move the `## [Unreleased]` notes in `CHANGELOG.md` under a `## [1.0.1] - date` heading: the workflow uses that section as the release notes (or GitHub's generated notes if there isn't one). Then push the tag, or run **Release** from the Actions tab with a version number. The tag sets `versionName` (1.0.0) and `versionCode` (major×10000 + minor×100 + patch, so 1.0.0 is 10000), so each release installs over the last.
+Before tagging, move the `## [Unreleased]` notes in `CHANGELOG.md` under a `## [1.0.1] - date` heading: the workflow uses that section as the release notes (or GitHub's generated notes if there isn't one). Then push the tag and approve the run when GitHub asks. To run **Release** from the Actions tab instead, pick a `v*` tag, not a branch, and give the version number. Only versions like 1.0.1 are accepted. The tag sets `versionName` (1.0.0) and `versionCode` (major×10000 + minor×100 + patch, so 1.0.0 is 10000), so each release installs over the last.
 
-To sign with your own key, add repository secrets `MEMORA_KEYSTORE_BASE64` (`base64 -w0 memora.jks`), `MEMORA_KEYSTORE_PASSWORD`, `MEMORA_KEY_ALIAS` and `MEMORA_KEY_PASSWORD`. Without them the release stops; it is never signed with the shared debug key. Local builds read the same `MEMORA_*` environment variables, and `-PversionName` / `-PversionCode`.
+To sign with your own key, add these secrets to the `release` environment (Settings → Environments), not to the whole repository, so only an approved release from a `v*` tag can use them: `MEMORA_KEYSTORE_BASE64` (`base64 -w0 memora.jks`), `MEMORA_KEYSTORE_PASSWORD`, `MEMORA_KEY_ALIAS` and `MEMORA_KEY_PASSWORD`. Without them the release stops; it is never signed with the shared debug key. Local builds read the same `MEMORA_*` environment variables, and `-PversionName` / `-PversionCode`.
 
 ## Project layout
 
 ```
 app/src/main/
   java/com/smnexstudio/memora/
-    MainActivity.kt        Navigation, app lock, theme
+    MainActivity.kt        Navigation, app lock, theme mode
     MemoraApp.kt           App start: database, templates, notification channel
-    data/                  Models, Repo (SQLite: events, history, notes, festivals, settings; backup JSON),
-                           AppPin (lock PIN), BackupCrypto (password-protected backups)
-    logic/                 Dates & milestones, lunar dates, ready wishes, festivals, postcard drawing
-    reminders/             Alarm scheduling, notification + snooze + boot receivers
-    platform/              Contacts, sending via WhatsApp/SMS/email, card sharing, link guard
-    widget/                "Coming up" home screen widget
-    ui/                    "Postcard" theme, line icons, shared components (stamps, paper cards, tab bar, day sheet, PIN pad)
-    ui/screens/            Tabs: Home, Calendar, People, Settings. Also Search, Edit, Event, Approve (send),
-                           Missed, Import, Festivals, Reminder checks
+    data/                  Models, Prefs, Repo (SQLite: events, history, notes, festivals, settings; backup JSON),
+                           BackupCrypto (password-protected backups), Diagnostics
+    logic/                 Dates & milestones, lunar dates, ready wishes, festivals, card designs
+                           (Cards.kt, LetterCards.kt)
+    reminders/             Alarm scheduling, notification + snooze + boot receivers, alarm screen and sound
+    platform/              Contacts, sending via WhatsApp/SMS/email, card sharing, link guard, updates
+    widget/                Home screen widget
+    ui/                    Theme.kt (colours, type, shapes), Kabu.kt (mascot poses and speech bubble),
+                           Components.kt and Parts.kt (shared cards, buttons, fields, chips, stamps, rows,
+                           week strip, month grid, day sheet, ready wishes), TimeSheet.kt (clock face),
+                           Icons.kt, Route.kt, State.kt
+    ui/screens/            Tabs: Home, Calendar, People, Settings (with SettingsPages.kt). Also Search,
+                           Edit, Event, Approve (send), Sent ("Off it goes"), Missed, Import, Festivals,
+                           Reminder checks, Updates, Widget settings, and FirstRun (first launch)
   assets/templates.json    Ready wishes (formal / fun / family, English)
-  res/                     Stamp logo, widget layout, colours
-  res/font/                Fraunces, Caveat and Work Sans (SIL Open Font License, from Google Fonts)
+  res/                     Stamp logo and app icon, colours, themes, strings, file paths, widget layouts and drawables
+  res/font/                Baloo 2, Mukta, Caveat, and the card fonts: Fraunces, Work Sans, JetBrains Mono, Great Vibes
+branding/kabu/
+  generate_kabu.mjs        Writes the ten Kabu SVGs and Android vectors
+  kabu_*.svg               Source art for each pose
 ```
+
+## First launch
+
+With no events and no card name yet, `FirstRunScreen.kt` shows before Home and asks how to sign cards. Continue saves `Prefs.signature`; either button sets `Prefs.signatureAsked`, so it's asked once. Android's notification question comes right after it, so the two don't overlap. To see it again, clear the app's data.
+
+## Theme, fonts and Kabu
+
+- **Theme:** one look for light and dark in `ui/Theme.kt` (`LIGHT` and `DARK` palettes, event type colours, `Round` shapes, `DisplayFont`, `BodyFont`, `HandFont`, `ScriptFont`). Settings → Look → Theme stores `system`, `light` or `dark` in `Prefs.themeMode`. `MemoraTheme(dark)` supplies the palette to composables through `theme`.
+- **Fonts:** Baloo 2 (`DisplayFont`, `baloo2_variable.ttf`) is for headings, names and numerals; Mukta (`BodyFont`, `mukta_medium.ttf`, `mukta_semibold.ttf`, `mukta_bold.ttf`) is for the rest of the interface; Caveat (`HandFont`, `caveat_medium.ttf`, `caveat_bold.ttf`) is for the words of a wish. Great Vibes (`ScriptFont`, `great_vibes.ttf`) is used for the letter card samples in the app. Card pictures also use Great Vibes, Fraunces (`fraunces_semibold.ttf`, `fraunces_extrabold_italic.ttf`), Work Sans (`work_sans_semibold.ttf`) and JetBrains Mono (`jetbrains_mono_variable.ttf`), loaded in `logic/Cards.kt`. All bundled fonts are under the SIL Open Font License; see `NOTICE`.
+- **Kabu:** Kabu is the carrier pigeon mascot, with a red postal cap and a satchel. `branding/kabu/generate_kabu.mjs` draws all ten poses and writes both `branding/kabu/kabu_<pose>.svg` and `app/src/main/res/drawable/kabu_<pose>.xml`. Run `node branding/kabu/generate_kabu.mjs` from the project root after changing the script. `ui/Kabu.kt` has `KabuPose`, `Kabu(pose, height)` and `KabuSays` (Kabu with a speech bubble). An "other" event may be a funeral or a remembrance: use `KabuPose.calmFor(type)` for any pose that depends on an event, and `EventType.sends` for "wish" or "message".
+
+## Cards
+
+Card designs and shapes are in `logic/Cards.kt`:
+
+- **Designs (`CardDesign`):** Party, Blush, Ribbons, Confetti and Marigold for birthdays; Love letter, Golden rings, Wildflower and Rangoli for anniversaries; Plain, Classic and In memory for other events; Big number for birthdays and anniversaries; Airmail for any event. `CardDesign.forType(type)` gives the designs offered for an event type, in order. `CardDesign.from(id)` falls back to Marigold.
+- **Shapes (`CardShape`):** Square chat (1:1), two-sided card (front and back) and Status (9:16, for WhatsApp Status).
+- **Drawing:** letter designs (`design.letter`) are drawn by `logic/LetterCards.kt`; the rest are drawn by `logic/Cards.kt`. `Cards.render` draws the picture in the chosen shape, and the preview in the app uses the same picture that gets sent. `CardContent` carries the headline, "to" line, number, message, signature, name, address, postmark and stamp colour.
 
 ## How reminders work
 
-- Each event gets its 1–2 early reminders plus one on the day, at the reminder time from Settings. Each is a one-off exact alarm for its next date; when it fires, the next year's is scheduled.
+- Each event gets its 1–2 early reminders plus one on the day, at the reminder time from Settings or the event's own (`remind_at`). `remind_how` is the event's own notification/alarm/both, null for the choice in Settings; only the on-the-day reminder rings, set as an alarm clock during its last 24 hours. Each is a one-off exact alarm for its next date; when it fires, the next year's is scheduled.
 - Milestones (18th, 21st, 25th, 50th… birthdays; 1st, 10th, 25th, 50th… anniversaries) get an extra reminder 2 weeks before.
 - The on-the-day notification has WhatsApp, SMS and "Remind in 2h" buttons. Snooze works without opening the app.
-- The Sunday digest lists the coming week's events, worked out when it fires.
-- Alarms are rebuilt at app start, after any change, after a reboot and when the clock or time zone changes.
+- The Sunday digest lists the coming week's events, worked out when it fires. With the digest off, or nothing in the week, a summary of the next 30 days goes out instead once 3 weeks have passed since the last summary or since Memora was opened. A tap on it counts as using the app, which keeps Android from pausing it. This has no setting and isn't mentioned in the app.
+- Alarms are rebuilt at app start, after any change, after a reboot and when the clock or time zone changes. Except after an edit, people reminders and festivals whose time passed meanwhile are sent then, as notifications, one per event and only if the day hasn't passed (`Reminders.worthSending`). Pending snoozes are stored in settings and set again.
 - Messages can use `{name}`, `{first}`, `{age}` and `{ordinal}` ("25th"), filled in when you send.
 
 ## Sending
 
-"Send card" first asks how it should reach the person (WhatsApp, email or SMS); "Always use this" remembers the answer per person, and the notification's WhatsApp/SMS buttons skip the question. WhatsApp and email can then send a **postcard** or **text only**; SMS is text only.
+Choosing how to send first asks how the wish should reach the person (WhatsApp, email or SMS); "Always use this" remembers the answer per person, and the notification's WhatsApp/SMS buttons skip the question. WhatsApp and email can then send a card picture or text only; SMS is text only.
 
-- Postcards are drawn on the phone as a picture (`logic/Cards.kt`): five designs (Marigold, Airmail, Rangoli, Big number, Confetti) and, on WhatsApp, three shapes (square chat card, two-sided postcard, 9:16 Status). The preview is the same picture that gets sent.
+- Card pictures are drawn on the phone (`logic/Cards.kt` and `logic/LetterCards.kt`); see Cards above for designs and shapes. The preview is the same picture that gets sent.
 - WhatsApp opens the person's chat with the picture and a caption (or asks for the chat when no number is saved). The Status shape opens WhatsApp's share list, where you choose My status; it can hide the age and use a shorter public line.
-- Email attaches the postcard and puts the wish in the body; text-only email and WhatsApp use the typed message.
+- Email attaches the picture and puts the wish in the body; text-only email and WhatsApp use the typed message.
+- After Memora opens another app to send, the "Off it goes" screen (`SentScreen.kt`) marks the year sent and adds a history entry. "I didn't send it" removes that entry and puts back the previous last-sent year (`Repo.undoSent`).
 - Pictures are shared through a FileProvider from the app's cache; "Save the picture to my gallery" puts a copy in Pictures/Memora.
-- Settings → Cards → "Sign cards as" adds "— name" under postcard wishes.
+- Settings → Cards and wishes → "Sign cards as" adds a dash and the name under card wishes.
 
 ## Lunar-date events
 
@@ -90,24 +117,28 @@ Each person has a free-text "About" note on their page and a log of gift ideas, 
 
 ## App lock
 
-Turning on Settings → App lock asks you to choose a 4–6 digit Memora PIN, then confirms with the phone's fingerprint or screen lock (when it has one). The lock screen takes either; if the phone later loses its fingerprint and screen lock, the PIN still opens the app. Only a salted PBKDF2 hash of the PIN is stored (`data/AppPin.kt`), never in backups. After 5 wrong tries each further wrong one waits longer (30 s, doubling, up to an hour). While the lock is on, Memora is hidden from screenshots and Recents, the lock screen sits in its own window above any open sheet, the widget shows no names, and lock-screen notifications are made private. Leaving the app for under a minute (to send on WhatsApp, say) doesn't relock; that window is timed on the uptime clock.
+Turning on Settings → App lock and privacy → App lock asks for the phone's strong biometric or screen lock, and so does opening the app after that. There is no PIN of Memora's own (versions up to 1.1 had one; the upgrade deletes it). A phone without a screen lock can't turn it on, and if the screen lock is removed later Memora opens with a message rather than trapping the data. While the lock is on, Memora is hidden from screenshots and Recents, the lock screen sits in its own window above any open sheet, the widget hides details unless names are chosen for the locked state, and lock-screen notifications are made private. Leaving the app for under a minute (to send on WhatsApp, say) doesn't relock; that window is timed on the uptime clock.
 
-Other apps can start the main screen (the launcher must), so screen links carry a per-install token (`platform/LinkGuard.kt`); links without it open the home screen only.
+Other apps can start the main screen (the launcher must), so screen links carry a per-install token (`platform/LinkGuard.kt`); links without it open the home screen only. Extras from other apps are dropped too, because Navigation would follow its own.
+
+While a full-screen alarm rings, `AlarmActivity` keeps checking whether the phone is locked and hides the names while it is, unless the user allows names on the lock screen. With app lock on, the alarm never shows them.
 
 ## Backup
 
-Settings → Back up saves a JSON file wherever you choose (Drive, Downloads…). Settings → Restore loads one and replaces everything on the phone. The format is the same as Memora 1.x, so older backups still restore. App lock isn't carried over. Backing up asks for an optional password (at least 6 characters); with one, the file is encrypted (AES-256-GCM, key from PBKDF2-SHA256) and restoring asks for it. Files over 5 MB are refused.
+Settings → Backup and restore → Back up now saves a JSON file wherever you choose (Drive, Downloads…). Restore loads one and replaces everything on the phone. The format is the same as Memora 1.x, so older backups still restore. App lock isn't carried over. Backing up asks for an optional password (at least 8 characters); with one, the file is encrypted (AES-256-GCM, key from PBKDF2-SHA256) and restoring asks for it. Files over 5 MB are refused, and so are files with more than 20,000 events or any text over 100,000 characters. Entries with a bad or repeated id are left out, and reminder days Memora doesn't offer are dropped (`Repo.importJson`).
+
+`res/xml/data_extraction_rules.xml` keeps Memora out of Android's cloud backup and phone-to-phone transfer, so a backup file is the only way to move to a new phone.
 
 ## Festivals
 
-Settings → Festivals → Holiday calendars picks up to two calendars, e.g. a country and a religion (India by default; the list is `CALENDARS` in `logic/Festivals.kt`). Festivals come from Google Calendar's public holiday calendars (`logic/GoogleHolidays.kt`): the app downloads their iCal feeds (no account or API key) and stores this year's and next year's holidays in the `festival_dates` table. At app start and on the Festivals screen it downloads again if the table is empty, a year is missing, or the stored holidays are for other calendars. A failed or incomplete download is retried at most once an hour; "Try again", changing calendars and restoring a backup retry straight away. Downloads over 2 MB are refused. This is the app's only network use. No festivals or dates are hardcoded.
+Settings → Festivals → Holiday calendars picks up to two calendars, e.g. a country and a religion (India by default; the list is `CALENDARS` in `logic/Festivals.kt`). Festivals come from Google Calendar's public holiday calendars (`logic/GoogleHolidays.kt`): the app downloads their iCal feeds (no account or API key) and stores this year's and next year's holidays in the `festival_dates` table. At app start and on the Festivals screen it downloads again if the table is empty, a year is missing, or the stored holidays are for other calendars. A failed or incomplete download is retried at most once an hour; "Try again", changing calendars and restoring a backup retry straight away. Downloads over 2 MB are refused. This and update checks are the app's only network use. No festivals or dates are hardcoded.
 
 Each picked festival gets a reminder on the day, and optionally one a week before.
 
 ## Tests
 
 ```bash
-./gradlew testDebugUnitTest    # date helpers and lunar dates (app/src/test)
+./gradlew testDebugUnitTest    # all unit tests (app/src/test)
 ./gradlew lintDebug            # Android lint; must report no errors
 ```
 

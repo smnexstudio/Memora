@@ -31,13 +31,13 @@ Every phone number is `+91 00000 0xxxx`, which India never assigns (no Indian nu
 
 ## 2. Load it
 
-**Restoring replaces everything in Memora.** Use an emulator or a spare phone, or back up your own data first (Settings → Back up) and restore it afterwards.
+**Restoring replaces everything in Memora.** Use an emulator or a spare phone, or back up your own data first (Settings → Backup and restore) and restore it afterwards.
 
 ```bash
 adb push docs/demo/memora-demo-backup.json /sdcard/Download/
 ```
 
-Then Memora → Settings → Restore → pick the file. Turn the app lock **off**, or names are hidden on the widget and the app is blocked from screenshots.
+Then Memora → Settings → Backup and restore → Restore, and pick the file. Turn the app lock **off**, or names are hidden on the widget and the app is blocked from screenshots.
 
 ## 3. Clean status bar (optional)
 
@@ -56,13 +56,21 @@ adb shell am broadcast -a com.android.systemui.demo -e command exit
 
 ## 4. Shots worth taking
 
-1. **Home**: Ananya's today card, the week strip, the festival banner, "In the post soon".
+1. **Home**: Ananya's today card, the week strip and "Kabu’s next stops".
 2. **Calendar**: the month with dots, today selected.
 3. **Person page**: Ananya, scrolled to show notes, gift ideas and "Cards sent over the years".
-4. **How to send** sheet, then the **WhatsApp postcard** screen with the Marigold design.
+4. **Post it to** page, then the **WhatsApp postcard** screen.
 5. **Add event** with the lunar-date switch on.
 6. **Festivals** with the calendars card and switches.
 7. **Widget** on the home screen, in light and dark.
 8. **App lock**: skip this one, or use the mockup. While the lock is on, Android blocks every capture of Memora (including `adb screencap`), which is the point of it.
 
-Take each in light and dark (Settings → Mode), and in both looks if you want them (Settings → Theme: Postcard or Departures). Save them as PNGs in `docs/images/`, for example `home-light.png` or `home-board-dark.png`, and list them in the README where the screenshots comment is.
+Take each in light and dark (Settings → Theme). Save them 540 px wide as PNGs in `docs/images/`, named like the ones there (`screenshot-home.png`, `screenshot-home-dark.png`).
+
+## 5. Redraw the social preview
+
+After changing the Home or postcard screenshot, run this (it needs Node and Chrome), then upload `docs/images/social-preview.png` in the repository settings on GitHub:
+
+```bash
+node docs/demo/make_social_preview.mjs
+```

@@ -25,20 +25,15 @@ Memora includes or links the following. Each keeps its own license.
 
 Fonts (bundled in app/src/main/res/font), SIL Open Font License 1.1,
 full text in licenses/OFL-1.1.txt:
-  - Fraunces   Copyright 2020 The Fraunces Project Authors
-               https://github.com/undercasetype/Fraunces
-  - Caveat     Copyright 2014 The Caveat Project Authors
-               https://github.com/googlefonts/caveat
-  - Work Sans  Copyright 2019 The Work Sans Project Authors
-               https://github.com/weiweihuanghuang/Work-Sans
-  - Archivo    Copyright 2020 The Archivo Project Authors
-               https://github.com/Omnibus-Type/Archivo
-  - JetBrains Mono
-               Copyright 2020 The JetBrains Mono Project Authors
-               https://github.com/JetBrains/JetBrainsMono
+  - Baloo 2    Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2)
+  - Caveat     Copyright 2014 The Caveat Project Authors (https://github.com/googlefonts/caveat)
+  - Fraunces   Copyright 2020 The Fraunces Project Authors (github.com/undercasetype/Fraunces)
   - Great Vibes
-               Copyright 2012 The Great Vibes Project Authors
-               https://github.com/googlefonts/great-vibes
+               Copyright 2010 The Great Vibes Pro Project Authors (https://github.com/googlefonts/great-vibes)
+  - JetBrains Mono
+               Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+  - Mukta      Copyright (c) 2014, Girish Dalvi, Ek Type. All rights reserved.
+  - Work Sans  Copyright 2019 The Work Sans Project Authors (https://github.com/weiweihuanghuang/Work-Sans)
 
 Libraries, Apache License 2.0, full text in licenses/Apache-2.0.txt:
   - Android Jetpack (AndroidX): Compose UI, Foundation, Material 3,

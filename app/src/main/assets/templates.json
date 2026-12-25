@@ -80,24 +80,24 @@
       "formal": {
         "en": [
           {
-            "text": "Dear {name}, warm wishes on this special occasion. Wishing you every success.",
-            "noAge": "Dear {name}, warm wishes on this special occasion. Wishing you every success."
+            "text": "Dear {name}, thinking of you today. With warm regards.",
+            "noAge": "Dear {name}, thinking of you today. With warm regards."
           }
         ]
       },
       "fun": {
         "en": [
           {
-            "text": "Congrats, {name}! 🎉 Big day, bigger celebrations!",
-            "noAge": "Congrats, {name}! 🎉 Big day, bigger celebrations!"
+            "text": "Hey {name}, you’re on my mind today. Let’s catch up soon.",
+            "noAge": "Hey {name}, you’re on my mind today. Let’s catch up soon."
           }
         ]
       },
       "family": {
         "en": [
           {
-            "text": "So happy for you, {name}! ❤️ Wishing you all the best today and always.",
-            "noAge": "So happy for you, {name}! ❤️ Wishing you all the best today and always."
+            "text": "Thinking of you today, {name}. We’re always here for you. ❤️",
+            "noAge": "Thinking of you today, {name}. We’re always here for you. ❤️"
           }
         ]
       }
@@ -107,7 +107,7 @@
     "en": {
       "birthday": "Belated happy birthday, {name}! Sorry I missed the day — hope it was a wonderful one.",
       "anniversary": "Belated happy anniversary, {name}! Sorry I’m late — wishing you both many more happy years.",
-      "other": "Belated wishes, {name}! Sorry I missed the day — hope it was wonderful."
+      "other": "Dear {name}, I’m sorry I missed the day. You were in my thoughts."
     }
   }
 }

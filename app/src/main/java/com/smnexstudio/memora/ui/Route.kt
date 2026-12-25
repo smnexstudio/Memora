@@ -1,5 +1,6 @@
 package com.smnexstudio.memora.ui
 
+import com.smnexstudio.memora.data.SentMark
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
 
@@ -34,6 +35,16 @@ sealed interface Route {
     data class Approve(val id: Long, val channel: String? = null, val year: Int = 0, val belated: Boolean = false) : Route {
         companion object {
             fun late(id: Long, on: LocalDate) = Approve(id, year = on.year, belated = true)
+        }
+    }
+
+    /** "Off it goes", after a wish for [year] was handed to another app. [entry] and [before] (0: never) let it be taken back. */
+    @Serializable
+    data class Sent(val id: Long, val year: Int, val entry: Long, val before: Int = 0) : Route {
+        val mark get() = SentMark(id, entry, before.takeIf { it > 0 })
+
+        companion object {
+            fun of(mark: SentMark, year: Int) = Sent(mark.eventId, year, mark.entry, mark.before ?: 0)
         }
     }
 

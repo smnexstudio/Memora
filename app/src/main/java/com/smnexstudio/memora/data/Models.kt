@@ -1,9 +1,15 @@
 package com.smnexstudio.memora.data
 
+import com.smnexstudio.memora.reminders.AlertStyle
+
 enum class EventType(val id: String, val label: String) {
     BIRTHDAY("birthday", "Birthday"),
     ANNIVERSARY("anniversary", "Anniversary"),
+    /** Anything from a graduation to a funeral, so the app never assumes it is a happy day. */
     OTHER("other", "Other");
+
+    /** What gets sent: a "wish" would be wrong for a remembrance. */
+    val sends: String get() = if (this == OTHER) "message" else "wish"
 
     companion object {
         fun from(id: String?): EventType? = entries.firstOrNull { it.id == id }
@@ -37,6 +43,8 @@ data class MemoraEvent(
     val lastSentYear: Int?,
     val lunar: Boolean = false, // repeats on the same Hindu lunar date; needs [year]
     val sendVia: String? = null, // Channel id to skip "How should it reach…?", or null to ask
+    val alert: AlertStyle? = null, // how this one reminds, or null for the choice in Settings
+    val remindAt: Int? = null,     // minutes after midnight, or null for the time in Settings
 )
 
 enum class NoteKind(val id: String, val label: String) {
@@ -81,3 +89,6 @@ data class FestivalRow(
 
 /** Early reminder choices, in days before the event. The user picks 1 or 2. */
 val OFFSET_OPTIONS = listOf(7 to "1 week", 3 to "3 days", 2 to "2 days", 1 to "1 day")
+
+/** One [Repo.markSent], so it can be taken back: the history [entry] it added and the last sent year [before] it. */
+data class SentMark(val eventId: Long, val entry: Long, val before: Int?)

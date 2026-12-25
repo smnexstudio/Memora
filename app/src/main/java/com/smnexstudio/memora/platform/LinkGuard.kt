@@ -2,6 +2,7 @@ package com.smnexstudio.memora.platform
 
 import com.smnexstudio.memora.data.Prefs
 import android.content.Intent
+import android.os.Bundle
 import java.security.SecureRandom
 
 /**
@@ -25,16 +26,20 @@ object LinkGuard {
     fun stamp(intent: Intent): Intent = intent.putExtra(EXTRA, token())
 
     /**
-     * Drops the screen link from an intent that didn't come from Memora. Returns the same intent.
+     * Drops the screen link from an intent that didn't come from Memora, and every extra from any
+     * intent: Navigation also opens screens named in its own "android-support-nav:…" extras, which
+     * another app could fill in. Memora's links carry all they need in their address. Returns the same intent.
      *
      * A kept link also loses FLAG_ACTIVITY_NEW_TASK. Navigation restarts the activity for a link with
      * that flag, and the restarted intent no longer carries the token removed here, so the link would
      * then be dropped and the app would open on Home instead of the screen the notification named.
      */
     fun clean(intent: Intent): Intent {
-        if (intent.data != null && intent.getStringExtra(EXTRA) != token()) intent.data = null
+        // Another app's extras may not even be readable here.
+        val stamped = runCatching { intent.getStringExtra(EXTRA) }.getOrNull()
+        if (intent.data != null && stamped != token()) intent.data = null
         if (intent.data != null) intent.flags = intent.flags and Intent.FLAG_ACTIVITY_NEW_TASK.inv()
-        intent.removeExtra(EXTRA)
+        intent.replaceExtras(null as Bundle?)
         return intent
     }
 }

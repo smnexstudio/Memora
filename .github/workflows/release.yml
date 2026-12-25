@@ -58,8 +58,10 @@ jobs:
           INPUT_VERSION: ${{ github.event.inputs.version }}
         run: |
           if [ -n "$INPUT_VERSION" ]; then v="$INPUT_VERSION"; else v="${GITHUB_REF_NAME#v}"; fi
-          if ! echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "::error::Version must look like 1.0.0 (got '$v')"; exit 1
+          # Matches the whole value, so a second line can't ride along. Later steps read the
+          # version from their environment, never pasted into the script.
+          if ! [[ "$v" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Version must look like 1.0.0"; exit 1
           fi
           IFS=. read -r major minor patch <<< "$v"
           # 1.0.0 -> 10000, 1.2.3 -> 10203: always higher for a higher version, and above the earlier test builds (code 2).
@@ -91,28 +93,34 @@ jobs:
           MEMORA_KEYSTORE_PASSWORD: ${{ secrets.MEMORA_KEYSTORE_PASSWORD }}
           MEMORA_KEY_ALIAS: ${{ secrets.MEMORA_KEY_ALIAS }}
           MEMORA_KEY_PASSWORD: ${{ secrets.MEMORA_KEY_PASSWORD }}
+          VERSION: ${{ steps.version.outputs.name }}
+          CODE: ${{ steps.version.outputs.code }}
         run: |
           chmod +x gradlew
           # --console=plain prints each task as it runs. The first run is quiet for a few
           # minutes while it downloads Gradle, the Android plugin and the Android SDK.
           ./gradlew --no-daemon --console=plain --stacktrace assembleRelease cyclonedxBom \
-            -PversionName=${{ steps.version.outputs.name }} \
-            -PversionCode=${{ steps.version.outputs.code }}
+            -PversionName="$VERSION" \
+            -PversionCode="$CODE"
 
       - name: Name the APK and its checksum
         id: apk
+        env:
+          VERSION: ${{ steps.version.outputs.name }}
         run: |
-          name="Memora-${{ steps.version.outputs.name }}.apk"
+          name="Memora-$VERSION.apk"
           cp app/build/outputs/apk/release/app-release.apk "$name"
           sha256sum "$name" > "$name.sha256"
           # The software bill of materials: every library inside this APK, with versions.
-          cp app/build/reports/bom.json "Memora-${{ steps.version.outputs.name }}.cdx.json"
+          cp app/build/reports/bom.json "Memora-$VERSION.cdx.json"
           echo "file=$name" >> "$GITHUB_OUTPUT"
 
       - name: Release notes from CHANGELOG.md
         id: notes
+        env:
+          VERSION: ${{ steps.version.outputs.name }}
         run: |
-          v="${{ steps.version.outputs.name }}"
+          v="$VERSION"
           # The lines under "## [v]" up to the next "## [" heading.
           awk -v v="$v" '
             index($0, "## [" v "]") == 1 { on = 1; next }
